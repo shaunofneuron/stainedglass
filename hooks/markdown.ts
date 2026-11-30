@@ -10,7 +10,7 @@ const HEADER = /^#{1,6}\s+(.*)$/
 const TABLE_ROW = /^\s*\|.*\|\s*$/
 const TABLE_RULE = /^\s*\|?\s*:?-{2,}/
 
-export function inline(text: string, base?: Style): Line {
+export function inline(text: string, base?: Style, urlBelow = false): Line {
   const line: Line = []
   const plain = (t: string) => {
     if (!t) return
@@ -27,10 +27,10 @@ export function inline(text: string, base?: Style): Line {
   for (const m of text.matchAll(INLINE)) {
     plain(text.slice(last, m.index))
     if (m[1] !== undefined) line.push({ text: m[1], style: PATH.test(m[1]) ? 'path' : 'code' })
-    else if (m[2] !== undefined || m[3] !== undefined) line.push(...inline((m[2] ?? m[3])!, 'strong'))
+    else if (m[2] !== undefined || m[3] !== undefined) line.push(...inline((m[2] ?? m[3])!, 'strong', urlBelow))
     else if (m[4] !== undefined) line.push({ text: m[4], style: 'link' })
-    else if (m[6] !== undefined) line.push(...inline(m[6], 'em'))
-    else line.push({ text: m[7]!, style: 'link' })
+    else if (m[6] !== undefined) line.push(...inline(m[6], 'em', urlBelow))
+    else line.push({ text: urlBelow ? '(link below)' : m[7]!, style: 'link' })
     last = m.index! + m[0].length
   }
   plain(text.slice(last))
@@ -72,7 +72,7 @@ export function markdown(text: string, inner: number): Line[] {
     }
     const header = line.match(HEADER)
     if (header) {
-      out.push(...wrap(inline(header[1]!, 'header'), inner))
+      out.push(...wrap(inline(header[1]!, 'header', true), inner))
       continue
     }
     const bullet = line.match(BULLET)
@@ -80,11 +80,11 @@ export function markdown(text: string, inner: number): Line[] {
       const indent = bullet[1]!
       const marker = /^\d/.test(bullet[2]!) ? bullet[2]! : '•'
       const lead = [{ text: indent }, { text: marker, style: 'bullet' as Style }, { text: ' ' }]
-      out.push(...wrap([...lead, ...leadIn(inline(bullet[3]!))], inner, indent.length + marker.length + 1))
+      out.push(...wrap([...lead, ...leadIn(inline(bullet[3]!, undefined, true))], inner, indent.length + marker.length + 1))
       continue
     }
     const indent = line.length - line.trimStart().length
-    out.push(...wrap([{ text: ' '.repeat(indent) }, ...leadIn(inline(line.trim()))], inner, indent))
+    out.push(...wrap([{ text: ' '.repeat(indent) }, ...leadIn(inline(line.trim(), undefined, true))], inner, indent))
   }
   while (out.length && !out[out.length - 1]!.length) out.pop()
   return out.map(l => l.filter(s => s.text))

@@ -402,10 +402,11 @@ test('code that opens a section carries the section title in its rule, in the se
   await ui.unmount()
 })
 
-test('a bare URL stays in its sentence and is also drawn after the box on its own row between link rules', async ($, on) => {
+test('a bare URL is drawn once, on its own row between link rules, with a pointer left in its sentence', async ($, on) => {
   const ui = await mount($, on, 'Here it is: https://github.com/o/r/pull/5')
   const drawn = await texts(ui)
-  expect(drawn).toMatch(/^Here it is: https:\/\/github\.com\/o\/r\/pull\/5$/m)
+  expect(drawn).toMatch(/^Here it is: \(link below\)$/m)
+  expect(drawn).not.toMatch(/it is: https/)
   expect(await borders(ui)).toEqual(['gray'])
   const { open, close } = around(drawn.split('\n'), 'https://github.com/o/r/pull/5')
   expect(open).toBe('── link ' + '─'.repeat(88))
