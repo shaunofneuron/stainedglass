@@ -39,12 +39,14 @@ export function splitOptions(answer: string): Split | null {
   let question = q >= 0 ? plain(at(q)).replace(/:$/, '') : ''
   let trailing = after
   let beforeEnd = Math.max(0, q)
+  const yesNo = (asked: string) => YES_NO.test(asked) && !/\bor\b|\bwhich\b/i.test(asked)
+  if (question.endsWith('?') && yesNo(question)) return null
   if (!question.endsWith('?') && !/^(options|choose|pick)/i.test(question)) {
     if (q >= 0 && SECTION_HEAD.test(at(q))) return null
     const asked = after.findIndex(l => plain(l).endsWith('?'))
     if (asked < 0) return null
     question = plain(after[asked]!)
-    if (YES_NO.test(question) && !/\bor\b|\bwhich\b/i.test(question)) return null
+    if (yesNo(question)) return null
     trailing = after.filter((_, i) => i !== asked)
     beforeEnd = start
   }
