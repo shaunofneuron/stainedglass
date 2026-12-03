@@ -8,6 +8,7 @@ const LABEL = /^\*\*([^*]{1,60}?)[.:]?\*\*[.:]?(?:\s+(.+))?$/
 const RULE = /^\s*(-{3,}|\*{3,}|_{3,})\s*$/
 const FENCE_OPEN = /^(\s*)```\s*([\w+#.-]*)/
 const FENCE_CLOSE = /^\s*```\s*$/
+const CODE_LINE = /^\s*`([^`]+)`\s*$/
 const QUOTE = /^\s*>\s?/
 const HEADER = /^#{1,6}\s+(.+?)\s*#*$/
 const ITEM = /^(\d+)[.)]\s+(.+)$/
@@ -50,6 +51,14 @@ export function splitSections(text: string): Section[] {
         const indent = Math.min(code.indent, line.length - line.trimStart().length)
         code.lines.push(line.slice(indent))
       }
+      continue
+    }
+    const only = line.match(CODE_LINE)
+    if (only) {
+      if (current().isQuote) drafts.push({ tone: 'border', parts: [], lines: [] })
+      flush(current())
+      current().parts.push({ lang: '', code: only[1]! })
+      prevBlank = false
       continue
     }
     if (current().isList) {

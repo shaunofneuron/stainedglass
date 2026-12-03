@@ -334,6 +334,31 @@ test('a yes/no question after a list of findings is its own box; the findings ar
   await ui.unmount()
 })
 
+test('a line that is only inline code draws unboxed between rules, so it copies cleanly', async ($, on) => {
+  const ui = await mount($, on, 'Run this to see them:\n\n`! kubectl get ns`\n\nThen tell me what you find.')
+  const { open, close } = around((await texts(ui)).split('\n'), '! kubectl get ns')
+  expect(open).toBe('─'.repeat(96))
+  expect(close).toBe('─'.repeat(96))
+  expect(await borders(ui)).toEqual(['gray', 'gray'])
+  await ui.unmount()
+})
+
+test('inline code inside a sentence stays in its box', async ($, on) => {
+  const ui = await mount($, on, 'Run `git status` first, then `git push`.')
+  expect(await borders(ui)).toEqual(['gray'])
+  expect((await texts(ui)).split('\n')).not.toContain('─'.repeat(96))
+  await ui.unmount()
+})
+
+test('a yes/no question above a list of evidence is its own box; the evidence is not options', async ($, on) => {
+  const ui = await mount($, on, 'I checked each cluster.\n\nShould I run both teardowns now?\n\n1. AWS Backup created both clusters.\n2. Nothing has used them.\n\nOne thing looks alarming but is not.')
+  const drawn = await texts(ui)
+  expect(drawn).not.toContain('[1]')
+  expect(drawn).toMatch(/^1\. AWS Backup created both clusters\.$/m)
+  expect(await titled(ui, 'Should I run both teardowns now?')).toBeFalsy()
+  await ui.unmount()
+})
+
 test('bold marks the recommended option only when exactly one option is bold', async ($, on) => {
   const allBold = await mount($, on, 'Next?\n\n1. **Push** it now\n2. **Hold** it for review')
   for (const label of [/^Push it now$/, /^Hold it for review$/]) {
