@@ -133,7 +133,8 @@ const SCHEMA = {
           type: { enum: ['banner', 'box', 'text', 'kv', 'table', 'gauge', 'timeline', 'phases', 'options'] },
           title: { type: 'string' },
           lines: { type: 'array', items: { type: 'string' } },
-          rows: { type: 'array', description: 'kv: [key, value] pairs. table: arrays of cells; a cell is a string or {gauge, max, target?}.' },
+          rows: { type: 'array', description: 'kv: [key, value] pairs. table: arrays of cells; a cell is a string, {gauge, max, target?}, or {segments: [{value, kind: ok|active|warn|bad}], max?}.' },
+          footer: { type: 'array', description: 'table: a totals row drawn below a rule, cells as in rows.' },
           header: { type: 'array', items: { type: 'string' } },
           value: { type: 'number' },
           max: { type: 'number' },
@@ -193,7 +194,7 @@ Blocks (each {type, ...}):
 - box {title?, lines}               grey titled frame
 - text {lines}                      unframed lines
 - kv {title?, rows: [[key, value]]} aligned key/value, framed when titled
-- table {title?, header, rows}      cells are strings or {gauge, max, target?}
+- table {title?, header, rows, footer?}  cells are strings, {gauge, max, target?}, or {segments: [{value, kind}], max?}: one bar split ok green, active cyan, warn yellow, bad red, rest dim; footer is a totals row
 - gauge {label?, value, max, target?, caption?}  12-cell bar, tick at target; green below target, yellow from target, red at max
 - timeline {title?, low, high, lowLabel?, highLabel?, density?, marks?: [{at, kind?, label?}], legend?}  low/high/at take numbers or ISO timestamps; timestamp ends label as HH:MM UTC
     kinds: highlight ★, point ▲, active ●, error ✗, marker ◆, reference ·

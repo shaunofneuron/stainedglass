@@ -89,6 +89,73 @@ test('a timeline takes ISO timestamps, placing marks by time and labelling its e
   }
 })
 
+test('timeline labels that would overlap stack onto extra rows instead of being dropped', async ($) => {
+  const input = {
+    blocks: [
+      {
+        type: 'timeline',
+        low: 0,
+        high: 100,
+        marks: [
+          { at: 40, label: 'apply' },
+          { at: 41, label: 'restart' },
+          { at: 42, label: 'plan PASS' },
+        ],
+      },
+    ],
+  }
+
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount(row(input, surface))
+    for (const label of ['apply', 'restart', 'plan PASS']) {
+      expect((await ui.find({ type: 'Text', text: new RegExp(`\\^ ${label}`) }))?.text).toContain(label)
+    }
+    await ui.unmount()
+  }
+})
+
+test('a segmented gauge cell splits one bar by kind, scaled to its max', async ($) => {
+  const input = {
+    blocks: [
+      {
+        type: 'table',
+        header: ['KIND', 'STATE'],
+        rows: [['{id:redis}', { segments: [{ value: 6, kind: 'ok' }, { value: 2, kind: 'active' }, { value: 1, kind: 'bad' }], max: 12 }]],
+      },
+    ],
+  }
+
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount(row(input, surface))
+    const colours = (await ui.findAll({ type: 'Text', text: /^[█░]+$/ })).map((t: any) => [t.text, t.props?.color ?? (t.props?.dimColor ? 'dim' : '')])
+    expect(colours).toEqual([['██████', 'green'], ['██', 'cyan'], ['█', 'red'], ['░░░', 'dim']])
+    await ui.unmount()
+  }
+})
+
+test('a table footer draws below a rule as a totals row', async ($) => {
+  const input = {
+    blocks: [
+      {
+        type: 'table',
+        header: ['KIND', 'DONE'],
+        rows: [['redis', '6'], ['solr', '2']],
+        footer: ['{heading:total}', '{heading:8}'],
+      },
+    ],
+  }
+
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount(row(input, surface))
+    const lines = (await ui.findAll({ type: 'Text' })).map((t: any) => t.text)
+    const at = lines.findIndex((l: string) => /│ total/.test(l))
+    expect(at).toBeGreaterThan(-1)
+    expect(lines.slice(0, at).reverse().find((l: string) => /^[├┌└]/.test(l))).toMatch(/^├/)
+    expect(lines[at]).toMatch(/│ total\s+│ 8\s+│/)
+    await ui.unmount()
+  }
+})
+
 test('a timeline draws its axis, marks and end labels', async ($) => {
   const input = {
     blocks: [

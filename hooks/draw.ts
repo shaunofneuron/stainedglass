@@ -5,7 +5,9 @@ export type Seg = { text: string; style?: Style }
 export type Line = Seg[]
 
 export type Gauge = { gauge: number; max: number; target?: number; tone?: Style }
-export type Cell = string | Gauge
+export type SegmentKind = 'ok' | 'active' | 'warn' | 'bad'
+export type Segmented = { segments: { value: number; kind?: SegmentKind }[]; max?: number }
+export type Cell = string | Gauge | Segmented
 export type MarkKind = 'highlight' | 'point' | 'active' | 'error' | 'marker' | 'reference'
 export type Instant = number | string
 export type Mark = { at: Instant; kind?: MarkKind; label?: string }
@@ -30,7 +32,7 @@ export type Block =
   | { type: 'box'; title?: string; lines: string[] }
   | { type: 'text'; lines: string[] }
   | { type: 'kv'; title?: string; rows: [string, string][] }
-  | { type: 'table'; title?: string; header: string[]; rows: Cell[][] }
+  | { type: 'table'; title?: string; header: string[]; rows: Cell[][]; footer?: Cell[] }
   | { type: 'gauge'; label?: string; value: number; max: number; target?: number; caption?: string }
   | Timeline
   | { type: 'phases'; steps: Step[] }
@@ -179,16 +181,30 @@ export function gaugeLine(value: number, max: number, target?: number, tone?: St
   return [{ text: cells.join(''), style: verdict }]
 }
 
-function cellLine(cell: Cell): Line {
-  return typeof cell === 'object' && cell !== null
-    ? gaugeLine(cell.gauge, cell.max, cell.target, cell.tone)
-    : parse(String(cell ?? ''))
+const SEGMENT_STYLE: Record<SegmentKind, Style> = { ok: 'ok', active: 'id', warn: 'warn', bad: 'bad' }
+
+export function segmentedLine(cell: Segmented): Line {
+  const total = cell.segments.reduce((n, s) => n + Math.max(0, s.value), 0)
+  const max = Math.max(cell.max ?? total, total, 1)
+  const counts = cell.segments.map(s => (s.value > 0 ? Math.max(1, Math.round((s.value / max) * GAUGE_CELLS)) : 0))
+  while (counts.reduce((a, b) => a + b, 0) > GAUGE_CELLS) counts[counts.indexOf(Math.max(...counts))]! -= 1
+  const used = counts.reduce((a, b) => a + b, 0)
+  return [
+    ...cell.segments.flatMap((s, i): Line => (counts[i] ? [{ text: '█'.repeat(counts[i]!), style: SEGMENT_STYLE[s.kind ?? 'ok'] ?? 'ok' }] : [])),
+    ...(used < GAUGE_CELLS ? [{ text: '░'.repeat(GAUGE_CELLS - used), style: 'info' as Style }] : []),
+  ]
 }
 
-export function table(header: string[], rows: Cell[][]): Line[] {
+function cellLine(cell: Cell): Line {
+  if (typeof cell === 'object' && cell !== null) return 'segments' in cell ? segmentedLine(cell) : gaugeLine(cell.gauge, cell.max, cell.target, cell.tone)
+  return parse(String(cell ?? ''))
+}
+
+export function table(header: string[], rows: Cell[][], footer?: Cell[]): Line[] {
   const head: Line[] = header.map(h => [{ text: h, style: 'heading' }])
   const body = rows.map(r => header.map((_, i) => cellLine(r[i] ?? '')))
-  const widths = header.map((_, i) => Math.max(width(head[i] ?? []), ...body.map(r => width(r[i] ?? []))))
+  const foot = footer ? header.map((_, i) => cellLine(footer[i] ?? '')) : undefined
+  const widths = header.map((_, i) => Math.max(width(head[i] ?? []), ...[...body, ...(foot ? [foot] : [])].map(r => width(r[i] ?? []))))
   const rule = (l: string, m: string, r: string): Line => [
     { text: l + widths.map(w => '─'.repeat(w + 2)).join(m) + r, style: 'border' },
   ]
@@ -196,7 +212,8 @@ export function table(header: string[], rows: Cell[][]): Line[] {
     { text: '│', style: 'border' },
     ...cells.flatMap((c, i): Line => [{ text: ' ' }, ...pad(c, widths[i] ?? 0), { text: ' ' }, { text: '│', style: 'border' }]),
   ]
-  return [rule('┌', '┬', '┐'), row(head), rule('├', '┼', '┤'), ...body.map(row), rule('└', '┴', '┘')]
+  const totals = foot ? [rule('├', '┼', '┤'), row(foot)] : []
+  return [rule('┌', '┬', '┐'), row(head), rule('├', '┼', '┤'), ...body.map(row), ...totals, rule('└', '┴', '┘')]
 }
 
 function grid(cells: Seg[]): Line {
@@ -209,6 +226,7 @@ function grid(cells: Seg[]): Line {
   return line
 }
 
+const LABEL_ROWS = 4
 const instant = (v: Instant) => (typeof v === 'string' ? Date.parse(v) : v)
 const clock = (v: Instant) => (typeof v === 'string' ? new Date(Date.parse(v)).toISOString().slice(11, 16) : String(v))
 
@@ -250,17 +268,20 @@ export function timeline(b: Timeline, outer: number): Line[] {
 
   const labelled = marks.filter(m => m.label)
   if (labelled.length) {
-    const row: Seg[] = Array.from({ length: outer }, () => ({ text: ' ' }))
+    const rows: Seg[][] = []
     for (const m of labelled) {
       const col = colOf(m.at) + 1
       const right = `^ ${m.label}`
       const left = `${m.label} ^`
       const start = col + right.length <= outer ? col : Math.max(0, col - left.length + 1)
       const text = start === col ? right : left
-      if (![...text].every((_, i) => row[start + i]?.text === ' ')) continue
-      ;[...text].forEach((ch, i) => (row[start + i] = { text: ch, style: ch === '^' ? 'measure' : 'range' }))
+      const free = (row: Seg[]) => [...text].every((_, i) => row[start + i]?.text === ' ')
+      let row = rows.find(free)
+      if (!row && rows.length < LABEL_ROWS) rows.push((row = Array.from({ length: outer }, () => ({ text: ' ' }))))
+      if (!row) continue
+      ;[...text].forEach((ch, i) => (row![start + i] = { text: ch, style: ch === '^' ? 'measure' : 'range' }))
     }
-    lines.push(grid(row))
+    lines.push(...rows.map(grid))
   }
 
   if (b.legend) {
@@ -322,7 +343,7 @@ export function block(b: Block, outer: number): Line[] {
       return b.title ? frame(b.title, rows, outer) : rows
     }
     case 'table': {
-      const rows = table(b.header ?? [], b.rows ?? [])
+      const rows = table(b.header ?? [], b.rows ?? [], b.footer)
       return b.title ? [[{ text: b.title, style: 'heading' }], ...rows] : rows
     }
     case 'gauge':
