@@ -140,8 +140,8 @@ const SCHEMA = {
           target: { type: 'number' },
           label: { type: 'string' },
           caption: { type: 'string' },
-          low: { type: 'number' },
-          high: { type: 'number' },
+          low: { type: ['number', 'string'], description: 'A number, or an ISO 8601 timestamp such as 2026-12-03T20:15:00Z' },
+          high: { type: ['number', 'string'], description: 'A number, or an ISO 8601 timestamp such as 2026-12-03T20:15:00Z' },
           lowLabel: { type: 'string' },
           highLabel: { type: 'string' },
           density: { type: 'array', items: { type: 'number' }, description: 'Values spread evenly across the range, drawn as ▁..█.' },
@@ -150,7 +150,7 @@ const SCHEMA = {
             items: {
               type: 'object',
               properties: {
-                at: { type: 'number' },
+                at: { type: ['number', 'string'], description: 'A number, or an ISO 8601 timestamp such as 2026-12-03T20:15:00Z' },
                 kind: { enum: ['highlight', 'point', 'active', 'error', 'marker', 'reference'] },
                 label: { type: 'string' },
               },
@@ -184,7 +184,9 @@ const SCHEMA = {
 
 const DESCRIPTION = `Draw a boxed terminal display inline in the transcript for the user: framed sections, key/value panels, unicode tables with gauges, step strips and option boxes.
 
-Reach for it where layout helps the user act or keep their bearings: a plan's steps and where you are in them, the options at a decision point side by side, a task or status panel, a summary of what changed or what a review found, a comparison across many items. Keep each display focused; one or two per answer at most. The timeline block is for the rare case where the spread of values along a range is itself the point. The user sees the display; you only read an acknowledgement, so state anything the user must act on in prose too.
+Reach for it where layout helps the user act or keep their bearings: a plan's steps and where you are in them, the options at a decision point side by side, a task or status panel, a summary of what changed or what a review found, a comparison across many items. Keep each display focused; one or two per answer at most. The timeline block is for the rare case where the spread of values along a range is itself the point.
+
+When something you were watching finishes (a background task, a Monitor, a rollout, a plan or apply, a gate check's PASS/FAIL) or several resources share one status, draw one status panel at that milestone without being asked: phases for where the workflow is, a table with a row per resource (gauges for N of M ready or rolled), a timeline of the events, and a kv of what is still open and who acts next. Draw a failure as loudly as a success, so silence never reads as OK. One panel per milestone, not one per poll. The user sees the display; you only read an acknowledgement, so state anything the user must act on in prose too.
 
 Blocks (each {type, ...}):
 - banner {title, lines?}            magenta-framed header
@@ -193,7 +195,7 @@ Blocks (each {type, ...}):
 - kv {title?, rows: [[key, value]]} aligned key/value, framed when titled
 - table {title?, header, rows}      cells are strings or {gauge, max, target?}
 - gauge {label?, value, max, target?, caption?}  12-cell bar, tick at target; green below target, yellow from target, red at max
-- timeline {title?, low, high, lowLabel?, highLabel?, density?, marks?: [{at, kind?, label?}], legend?}
+- timeline {title?, low, high, lowLabel?, highLabel?, density?, marks?: [{at, kind?, label?}], legend?}  low/high/at take numbers or ISO timestamps; timestamp ends label as HH:MM UTC
     kinds: highlight ★, point ▲, active ●, error ✗, marker ◆, reference ·
 - phases {steps: [{name, status: complete|current|locked}]}  ✓●○ strip
 - options {options: [{key, label, disabled?}]}  [k] label grid; q sorts last; disabled rows dim with reason

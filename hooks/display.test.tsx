@@ -62,6 +62,33 @@ test('a census table draws a gauge and a verdict-coloured size', async ($) => {
   }
 })
 
+test('a timeline takes ISO timestamps, placing marks by time and labelling its ends HH:MM UTC', async ($) => {
+  const input = {
+    blocks: [
+      {
+        type: 'timeline',
+        low: '2026-12-03T20:00:00Z',
+        high: '2026-12-03T21:00:00Z',
+        marks: [
+          { at: '2026-12-03T20:30:00Z', kind: 'error', label: 'apply failed' },
+          { at: '2026-12-03T20:15:00Z', kind: 'point' },
+        ],
+      },
+    ],
+  }
+
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount(row(input, surface))
+    const axis = (await ui.find({ type: 'Text', text: /├/ }))?.text ?? ''
+    const inside = [...axis].slice(1, -1)
+    const quarter = (glyph: string) => Math.round((inside.indexOf(glyph) / inside.length) * 4) / 4
+    expect(quarter('✗')).toBe(0.5)
+    expect(quarter('▲')).toBe(0.25)
+    expect((await ui.find({ type: 'Text', text: /20:00/ }))?.text).toContain('21:00')
+    await ui.unmount()
+  }
+})
+
 test('a timeline draws its axis, marks and end labels', async ($) => {
   const input = {
     blocks: [
