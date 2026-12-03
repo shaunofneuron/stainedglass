@@ -7,7 +7,8 @@ export type Line = Seg[]
 export type Gauge = { gauge: number; max: number; target?: number; tone?: Style }
 export type Cell = string | Gauge
 export type MarkKind = 'highlight' | 'point' | 'active' | 'error' | 'marker' | 'reference'
-export type Mark = { at: number; kind?: MarkKind; label?: string }
+export type Instant = number | string
+export type Mark = { at: Instant; kind?: MarkKind; label?: string }
 export type Option = { key: string; label: string; detail?: string; disabled?: string; recommended?: boolean }
 export type StepStatus = 'complete' | 'current' | 'locked'
 export type Step = { name: string; status: StepStatus }
@@ -15,8 +16,8 @@ export type Step = { name: string; status: StepStatus }
 export type Timeline = {
   type: 'timeline'
   title?: string
-  low: number
-  high: number
+  low: Instant
+  high: Instant
   lowLabel?: string
   highLabel?: string
   density?: number[]
@@ -208,14 +209,18 @@ function grid(cells: Seg[]): Line {
   return line
 }
 
+const instant = (v: Instant) => (typeof v === 'string' ? Date.parse(v) : v)
+const clock = (v: Instant) => (typeof v === 'string' ? new Date(Date.parse(v)).toISOString().slice(11, 16) : String(v))
+
 export function timeline(b: Timeline, outer: number): Line[] {
   const cols = Math.max(8, outer - 2)
-  const span = b.high - b.low || 1
-  const colOf = (at: number) => Math.min(cols - 1, Math.max(0, Math.floor(((at - b.low) / span) * cols)))
+  const lowAt = instant(b.low)
+  const span = instant(b.high) - lowAt || 1
+  const colOf = (at: Instant) => Math.min(cols - 1, Math.max(0, Math.floor(((instant(at) - lowAt) / span) * cols)))
   const lines: Line[] = []
 
-  const low = b.lowLabel ?? String(b.low)
-  const high = b.highLabel ?? String(b.high)
+  const low = b.lowLabel ?? clock(b.low)
+  const high = b.highLabel ?? clock(b.high)
   lines.push([
     { text: low, style: 'range' },
     { text: ' '.repeat(Math.max(1, outer - low.length - high.length)) },
