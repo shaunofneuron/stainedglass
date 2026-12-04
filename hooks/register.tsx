@@ -15,7 +15,7 @@ const TOOL = 'mcp__stainedglass__show'
 const TASK_TOOLS = ['TodoWrite', 'TaskCreate', 'TaskUpdate']
 const QUIET_TOOLS = [TOOL, ...TASK_TOOLS]
 const OUTPUT_TAIL = 10
-const TONE_STYLE: Record<Tone, Style> = { border: 'border', ok: 'ok', warn: 'warn', bad: 'bad', ask: 'decision', plan: 'plan', find: 'find', change: 'change' }
+const TONE_STYLE: Record<Tone, Style> = { border: 'frame', ok: 'ok', warn: 'risk', bad: 'bad', ask: 'decision', plan: 'plan', find: 'find', change: 'change' }
 
 const tasks = atom({ plugin: 'stainedglass', key: 'tasks' } as const, [] as Task[], { shape: 'tasks-1' })
 
@@ -400,7 +400,7 @@ const drawAssistantMessage = async ($: any, e: any, next: any) => {
   if (closing) source = paragraphs.join('\n\n')
   for (const section of splitSections(source)) {
     if (section.title && !section.parts.length) {
-      blocks.push(bordered([inline(section.title)], inner))
+      blocks.push(bordered([inline(section.title)], inner, 'frame'))
       continue
     }
     if (section.title) {
@@ -433,12 +433,12 @@ const drawAssistantMessage = async ($: any, e: any, next: any) => {
     }
     for (const part of section.parts) {
       if ('lang' in part) {
-        blocks.push({ code: codeLines(part, outer) })
+        blocks.push({ code: codeLines(part, outer, 'frame') })
         continue
       }
       for (const paragraph of part.text.split(/\n\s*\n/)) {
         if (!paragraph.trim()) continue
-        const tone: Style = isQuestion(paragraph) ? 'decision' : 'border'
+        const tone: Style = isQuestion(paragraph) ? 'decision' : 'frame'
         blocks.push(bordered(markdown(paragraph, inner), inner, tone), ...linkBlocks(paragraph, outer, tone))
       }
     }
@@ -449,7 +449,7 @@ const drawAssistantMessage = async ($: any, e: any, next: any) => {
     const heading = fits ? [] : [[{ text: found.question, style: 'heading' as Style }]]
     const choices = [...heading, ...options(found.options, inner)]
     blocks.push(bordered(choices, inner, 'decision', fits ? titleLabel(found.question) : []))
-    if (found.after.length) blocks.push(bordered(found.after.map(line => inline(line)), inner))
+    if (found.after.length) blocks.push(bordered(found.after.map(line => inline(line)), inner, 'frame'))
   }
   return (
     <Box key="reply" flexDirection="row">

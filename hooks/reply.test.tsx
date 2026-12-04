@@ -168,8 +168,8 @@ test('each bare paragraph draws in its own native single-border box at the full 
   const drawn = await texts(ui)
   const boxes = (await ui.findAll({ type: 'Box' })).filter((b: any) => b.props.borderStyle)
   expect(boxes.map((b: any) => [b.props.borderStyle, b.props.borderColor, b.props.width, b.props.paddingX])).toEqual([
-    ['single', 'gray', 96, 1],
-    ['single', 'gray', 96, 1],
+    ['single', 'yellow', 96, 1],
+    ['single', 'yellow', 96, 1],
   ])
   expect(drawn).toMatch(/^First paragraph\.$/m)
   expect(drawn).toMatch(/^Second paragraph\.$/m)
@@ -183,7 +183,7 @@ test('a fenced block indented under a plain item breaks out of the list box, unb
   expect(await titled(ui, '1')).toBeFalsy()
   expect(drawn).not.toContain('```')
   expect(drawn).toMatch(/^\{ "name": "x" \}$/m)
-  expect(await borders(ui)).toEqual(['gray', 'gray'])
+  expect(await borders(ui)).toEqual(['yellow', 'yellow'])
   await ui.unmount()
 })
 
@@ -216,12 +216,12 @@ test('labelled chunks, headers and quotes draw as boxes titled in their top bord
   const ui = await mount($, on, SECTIONED)
   const drawn = await texts(ui)
   expect(await seg(ui, /^── What changed ─+$/)).toContainEqual(expect.objectContaining({ color: '#c678dd' }))
-  expect(await titled(ui, 'Not verified live')).toEqual(expect.objectContaining({ color: 'yellow' }))
+  expect(await titled(ui, 'Not verified live')).toEqual(expect.objectContaining({ color: '#e5a04b' }))
   expect(await titled(ui, 'Important')).toEqual(expect.objectContaining({ color: 'red' }))
   expect(await titled(ui, 'Cleanup')).toBeTruthy()
   const overlays = (await ui.findAll({ type: 'Box' })).filter((b: any) => b.props.position === 'absolute')
   expect(overlays.map((b: any) => [b.props.top, b.props.left])).toEqual([[0, 1], [0, 1], [0, 1]])
-  expect(await borders(ui)).toEqual(['gray', 'yellow', 'red', 'gray'])
+  expect(await borders(ui)).toEqual(['yellow', '#e5a04b', 'red', 'yellow'])
   expect(drawn).toMatch(/^The verdict line needs a real test run\.$/m)
   expect(drawn).not.toMatch(/[┌│└]/)
   expect(drawn).not.toContain('---')
@@ -236,7 +236,7 @@ test('a fenced block draws unboxed and highlighted, so it copies cleanly', async
   const ui = await mount($, on, 'Run this:\n\n```bash\ngit status --short\n```\n\nThen check.')
   const drawn = await texts(ui)
   expect(drawn).toContain('Run this:')
-  expect(await borders(ui)).toEqual(['gray', 'gray'])
+  expect(await borders(ui)).toEqual(['yellow', 'yellow'])
   expect(drawn).toMatch(/^git status --short$/m)
   expect(await titled(ui, 'bash')).toBeFalsy()
   expect(drawn).toContain('Then check.')
@@ -292,7 +292,7 @@ test('a numbered item that is only its bold lead draws the lead as its body, not
 
 test('a lone short question paragraph gets the magenta question border', async ($, on) => {
   const ui = await mount($, on, 'The move is a separate step.\n\nWhich ticket should the branch use?')
-  expect(await borders(ui)).toEqual(['gray', 'magenta'])
+  expect(await borders(ui)).toEqual(['yellow', 'magenta'])
   await ui.unmount()
 })
 
@@ -302,7 +302,7 @@ test('a list under its own label stays in that section; a question after it is i
   expect(await titled(ui, 'Next steps')).toEqual(expect.objectContaining({ color: 'cyan' }))
   expect(drawn).not.toContain('[1]')
   expect(drawn).toMatch(/^Which repo should it go to\?$/m)
-  expect(await borders(ui)).toEqual(['gray', 'cyan', 'magenta'])
+  expect(await borders(ui)).toEqual(['yellow', 'cyan', 'magenta'])
   await ui.unmount()
 })
 
@@ -319,7 +319,7 @@ test('a plain numbered list stays in one box, titled and coloured by its intro l
 
 test('a plain numbered list with no intro is one untitled box', async ($, on) => {
   const ui = await mount($, on, 'Some context first.\n\n1. One thing\n2. Another thing')
-  expect(await borders(ui)).toEqual(['gray', 'gray'])
+  expect(await borders(ui)).toEqual(['yellow', 'yellow'])
   expect(await titled(ui, '1')).toBeFalsy()
   expect(await texts(ui)).toMatch(/2\. Another thing/)
   await ui.unmount()
@@ -330,7 +330,7 @@ test('a yes/no question after a list of findings is its own box; the findings ar
   const drawn = await texts(ui)
   expect(drawn).not.toContain('[1]')
   expect(await titled(ui, '1. At the bottom')).toBeTruthy()
-  expect(await borders(ui)).toEqual(['gray', 'gray', 'gray', 'magenta'])
+  expect(await borders(ui)).toEqual(['yellow', 'yellow', 'yellow', 'magenta'])
   await ui.unmount()
 })
 
@@ -339,13 +339,13 @@ test('a line that is only inline code draws unboxed between rules, so it copies 
   const { open, close } = around((await texts(ui)).split('\n'), '! kubectl get ns')
   expect(open).toBe('─'.repeat(96))
   expect(close).toBe('─'.repeat(96))
-  expect(await borders(ui)).toEqual(['gray', 'gray'])
+  expect(await borders(ui)).toEqual(['yellow', 'yellow'])
   await ui.unmount()
 })
 
 test('inline code inside a sentence stays in its box', async ($, on) => {
   const ui = await mount($, on, 'Run `git status` first, then `git push`.')
-  expect(await borders(ui)).toEqual(['gray'])
+  expect(await borders(ui)).toEqual(['yellow'])
   expect((await texts(ui)).split('\n')).not.toContain('─'.repeat(96))
   await ui.unmount()
 })
@@ -405,7 +405,7 @@ test('a code block sits between a rule titled with its language and a plain clos
   expect(open).toBe('── bash ' + '─'.repeat(88))
   expect(close).toBe('─'.repeat(96))
   expect(await seg(ui, /^bash$/)).toContainEqual(expect.objectContaining({ color: 'blackBright' }))
-  expect((await seg(ui, /^── $/))[0]).toEqual(expect.objectContaining({ color: 'gray' }))
+  expect((await seg(ui, /^── $/))[0]).toEqual(expect.objectContaining({ color: 'yellow' }))
   await ui.unmount()
 })
 
@@ -432,7 +432,7 @@ test('a bare URL is drawn once, on its own row between link rules, with a pointe
   const drawn = await texts(ui)
   expect(drawn).toMatch(/^Here it is: \(link below\)$/m)
   expect(drawn).not.toMatch(/it is: https/)
-  expect(await borders(ui)).toEqual(['gray'])
+  expect(await borders(ui)).toEqual(['yellow'])
   const { open, close } = around(drawn.split('\n'), 'https://github.com/o/r/pull/5')
   expect(open).toBe('── link ' + '─'.repeat(88))
   expect(close).toBe('─'.repeat(96))

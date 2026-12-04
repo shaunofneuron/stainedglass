@@ -1,6 +1,6 @@
 export type Style = 'id' | 'range' | 'measure' | 'heading' | 'ok' | 'warn' | 'bad' | 'info' | 'border' | 'banner' | 'key' | 'exit' | 'added' | 'removed'
   | 'code' | 'path' | 'strong' | 'em' | 'link' | 'header' | 'bullet'
-  | 'keyword' | 'string' | 'number' | 'constant' | 'comment' | 'command' | 'flag' | 'variable' | 'operator' | 'field' | 'literal' | 'hunk' | 'count' | 'lead' | 'decision' | 'plan' | 'find' | 'change'
+  | 'keyword' | 'string' | 'number' | 'constant' | 'comment' | 'command' | 'flag' | 'variable' | 'operator' | 'field' | 'literal' | 'hunk' | 'count' | 'lead' | 'decision' | 'plan' | 'find' | 'change' | 'frame' | 'risk'
 export type Seg = { text: string; style?: Style }
 export type Line = Seg[]
 
@@ -78,6 +78,8 @@ export const TEXT_PROPS: Record<Style, { color?: string; backgroundColor?: strin
   plan: { color: 'cyan' },
   find: { color: 'blueBright' },
   change: { color: '#c678dd' },
+  frame: { color: 'yellow' },
+  risk: { color: '#e5a04b' },
 }
 
 const MARKUP = /\{(id|range|measure|heading|ok|warn|bad|info):([^{}]*)\}/g
