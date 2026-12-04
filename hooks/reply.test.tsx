@@ -350,6 +350,26 @@ test('inline code inside a sentence stays in its box', async ($, on) => {
   await ui.unmount()
 })
 
+const MARKED = `I'd rank auth lower. An auth failure usually comes back as a 401, not a 504 HTML page.
+
+Either cause leads to the same next step:
+
+1. **Run \`pod-age\` for staging (read-only).** It shows whether the pods restarted after 18:03Z. [recommended]
+2. If pods are still stale, re-run \`deploy restart --env staging\` (a write; needs your yes).
+
+Want me to run the check? I still need your yes on the two config changes above as well.`
+
+test('a list with an item marked [recommended] is one decision box, even when the closing ask is yes/no', async ($, on) => {
+  const ui = await mount($, on, MARKED)
+  const drawn = await texts(ui)
+  expect(await titled(ui, 'Either cause leads to the same next step')).toBeTruthy()
+  expect(drawn).toContain('[1] Run pod-age for staging (read-only).')
+  expect(drawn).toContain('[2] If pods are still stale')
+  expect(await titled(ui, '1. Run pod-age for staging (read-only)')).toBeFalsy()
+  expect(await borders(ui)).toEqual(['#b8a557', 'magenta', '#b8a557'])
+  await ui.unmount()
+})
+
 test('a yes/no question above a list of evidence is its own box; the evidence is not options', async ($, on) => {
   const ui = await mount($, on, 'I checked each cluster.\n\nShould I run both teardowns now?\n\n1. AWS Backup created both clusters.\n2. Nothing has used them.\n\nOne thing looks alarming but is not.')
   const drawn = await texts(ui)

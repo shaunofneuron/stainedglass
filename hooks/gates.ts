@@ -4,6 +4,7 @@ const OPTION = /^\s*(\d+)[.)]\s+(.+)$/
 const TRAILING_LINES = 2
 const YES_NO = /^(should|shall|can|could|may|do|does|did|is|are|want|would|will)\b/i
 const TRADEOFF = /\s+[—–-]\s+/
+const RECOMMENDED = /\[(recommended|rec)\]|\(recommended\)/i
 const SECTION_HEAD = /^\s*(\*\*[^*]{1,60}\*\*[.:]?|#{1,6}\s+.+)\s*$/
 
 export function plain(text: string): string {
@@ -15,7 +16,7 @@ export function plain(text: string): string {
 }
 
 function isRecommended(raw: string, boldIsSignal: boolean): boolean {
-  return (boldIsSignal && /^\*\*/.test(raw.trim())) || /\[(recommended|rec)\]|\(recommended\)/i.test(raw)
+  return (boldIsSignal && /^\*\*/.test(raw.trim())) || RECOMMENDED.test(raw)
 }
 
 export type Split = { before: string; question: string; options: Choice[]; after: string[] }
@@ -40,15 +41,17 @@ export function splitOptions(answer: string): Split | null {
   let trailing = after
   let beforeEnd = Math.max(0, q)
   const yesNo = (asked: string) => YES_NO.test(asked) && !/\bor\b|\bwhich\b/i.test(asked)
-  if (question.endsWith('?') && yesNo(question)) return null
-  if (!question.endsWith('?') && !/^(options|choose|pick)/i.test(question)) {
-    if (q >= 0 && SECTION_HEAD.test(at(q))) return null
+  const marked = rows.some(raw => RECOMMENDED.test(raw))
+  if (question.endsWith('?')) {
+    if (yesNo(question) && !marked) return null
+  } else if (!/^(options|choose|pick)/i.test(question)) {
     const asked = after.findIndex(l => plain(l).endsWith('?'))
-    if (asked < 0) return null
-    question = plain(after[asked]!)
-    if (yesNo(question)) return null
-    trailing = after.filter((_, i) => i !== asked)
-    beforeEnd = start
+    const usable = asked >= 0 && !yesNo(plain(after[asked]!)) && !(q >= 0 && SECTION_HEAD.test(at(q)))
+    if (usable) {
+      question = plain(after[asked]!)
+      trailing = after.filter((_, i) => i !== asked)
+      beforeEnd = start
+    } else if (!marked || !question) return null
   }
 
   const pointedAt = trailing.join(' ').match(/go with \**(\d+)/i)?.[1]
