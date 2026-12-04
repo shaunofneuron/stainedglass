@@ -63,7 +63,7 @@ test('numbers in prose are purple, including units, but not inside code', async 
   expect(styleOf([line], '29s')).toBe('count')
   expect(styleOf([line], '0.9.0')).toBe('count')
   expect(styleOf([line], 'v2')).toBe('code')
-  expect(TEXT_PROPS.count.color).toBe('magenta')
+  expect(TEXT_PROPS.count.color).toBe('yellowBright')
 })
 
 test('a bold lead-in at the start of a line or list item takes the lead style', async () => {

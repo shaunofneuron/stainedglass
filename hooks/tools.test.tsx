@@ -83,7 +83,7 @@ test('a Read row shows the path and range; its result is one line with the count
     row('ToolResult', { tool: 'Read', output: { type: 'text', file: { filePath: '/home/dev/a.rb', content: 'x', numLines: 60, startLine: 10, totalLines: 400 } } }) as never,
   )
   expect(await texts(result)).toMatch(/^ {2}60 of 400 lines$/m)
-  expect(await seg(result, /^60$/)).toContainEqual(expect.objectContaining({ color: 'magenta' }))
+  expect(await seg(result, /^60$/)).toContainEqual(expect.objectContaining({ color: 'yellowBright' }))
   await result.unmount()
 })
 

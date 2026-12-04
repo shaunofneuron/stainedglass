@@ -42,7 +42,7 @@ test('plain prose is drawn by the mod with a reply bullet and coloured inline co
   expect(drawn).not.toContain('engine')
   expect(drawn).toMatch(/^●/m)
   expect(drawn).toContain('Run git status in hooks/register.tsx now.')
-  expect(await seg(ui, /^git status$/)).toContainEqual(expect.objectContaining({ color: 'magentaBright' }))
+  expect(await seg(ui, /^git status$/)).toContainEqual(expect.objectContaining({ color: 'blueBright' }))
   expect((await seg(ui, /^git status$/)).some((p: any) => p.backgroundColor)).toBe(false)
   expect(await seg(ui, /^hooks\/register\.tsx$/)).toContainEqual(expect.objectContaining({ color: 'blueBright' }))
   expect(await seg(ui, /^now$/)).toContainEqual(expect.objectContaining({ bold: true }))
@@ -159,7 +159,7 @@ test('inline code in a box title renders as code, not literal backticks', async 
   const drawn = await texts(ui)
   expect(await titled(ui, '1. stainedglass render latency')).toBeTruthy()
   expect(drawn).not.toContain('`')
-  expect(await seg(ui, /^stainedglass$/)).toContainEqual(expect.objectContaining({ color: 'magentaBright' }))
+  expect(await seg(ui, /^stainedglass$/)).toContainEqual(expect.objectContaining({ color: 'blueBright' }))
   await ui.unmount()
 })
 
