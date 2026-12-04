@@ -72,7 +72,7 @@ export const TEXT_PROPS: Record<Style, { color?: string; backgroundColor?: strin
   field: { color: 'cyan' },
   literal: { color: 'magenta' },
   hunk: { color: 'cyan' },
-  count: { color: 'yellowBright' },
+  count: { color: 'magenta' },
   lead: { color: 'magentaBright', bold: true },
   decision: { color: 'magenta' },
   plan: { color: 'cyan' },
