@@ -181,7 +181,7 @@ test('a fenced block indented under a plain item breaks out of the list box, unb
   const ui = await mount($, on, 'Then:\n\n1. Add the file:\n   ```json\n   { "name": "x" }\n   ```\n2. Restart')
   const drawn = await texts(ui)
   expect(await titled(ui, '1')).toBeFalsy()
-  expect(drawn).not.toContain('```')
+  expect(around(drawn.split('\n'), '{ "name": "x" }')).toEqual({ open: '```json', close: '```' })
   expect(drawn).toMatch(/^\{ "name": "x" \}$/m)
   expect(await borders(ui)).toEqual(['#b8a557', '#b8a557'])
   await ui.unmount()
@@ -215,7 +215,7 @@ The old pane closes itself.`
 test('labelled chunks, headers and quotes draw as boxes titled in their top border, coloured by tone', async ($, on) => {
   const ui = await mount($, on, SECTIONED)
   const drawn = await texts(ui)
-  expect(await seg(ui, /^── What changed ─+$/)).toContainEqual(expect.objectContaining({ color: '#c678dd' }))
+  expect(await seg(ui, /^What changed$/)).toContainEqual(expect.objectContaining({ color: '#c678dd' }))
   expect(await titled(ui, 'Not verified live')).toEqual(expect.objectContaining({ color: '#e5a04b' }))
   expect(await titled(ui, 'Important')).toEqual(expect.objectContaining({ color: 'red' }))
   expect(await titled(ui, 'Cleanup')).toBeTruthy()
@@ -334,11 +334,11 @@ test('a yes/no question after a list of findings is its own box; the findings ar
   await ui.unmount()
 })
 
-test('a line that is only inline code draws unboxed between rules, so it copies cleanly', async ($, on) => {
+test('a line that is only inline code draws unboxed between fences, so it copies cleanly', async ($, on) => {
   const ui = await mount($, on, 'Run this to see them:\n\n`! kubectl get ns`\n\nThen tell me what you find.')
   const { open, close } = around((await texts(ui)).split('\n'), '! kubectl get ns')
-  expect(open).toBe('─'.repeat(96))
-  expect(close).toBe('─'.repeat(96))
+  expect(open).toBe('```')
+  expect(close).toBe('```')
   expect(await borders(ui)).toEqual(['#b8a557', '#b8a557'])
   await ui.unmount()
 })
@@ -346,7 +346,7 @@ test('a line that is only inline code draws unboxed between rules, so it copies 
 test('inline code inside a sentence stays in its box', async ($, on) => {
   const ui = await mount($, on, 'Run `git status` first, then `git push`.')
   expect(await borders(ui)).toEqual(['#b8a557'])
-  expect((await texts(ui)).split('\n')).not.toContain('─'.repeat(96))
+  expect((await texts(ui)).split('\n')).not.toContain('```')
   await ui.unmount()
 })
 
@@ -394,36 +394,40 @@ test('a code line uses the full reply width before it wraps', async ($, on) => {
 const around = (lines: string[], code: string) => {
   const at = lines.lastIndexOf(code)
   const rows = (from: number, step: number) => {
-    for (let i = from; i >= 0 && i < lines.length; i += step) if (/^──/.test(lines[i]!) && [...lines[i]!].length === 96) return lines[i]
+    for (let i = from; i >= 0 && i < lines.length; i += step) if (step < 0 && lines[i] === '```' && lines[i - 1]?.startsWith('```')) return lines[i - 1]
+    else if (/^```/.test(lines[i]!) || (/^──/.test(lines[i]!) && [...lines[i]!].length === 96)) return lines[i]
   }
   return { open: rows(at - 1, -1), close: rows(at + 1, 1) }
 }
 
-test('a code block sits between a rule titled with its language and a plain closing rule, each on its own row', async ($, on) => {
+test('a code block sits between dark green markdown fences, the opening one naming its language, so a copy pastes as markdown', async ($, on) => {
   const ui = await mount($, on, 'Run this:\n\n```bash\ngit status --short\n```\n\nThen check.')
-  const { open, close } = around((await texts(ui)).split('\n'), 'git status --short')
-  expect(open).toBe('── bash ' + '─'.repeat(88))
-  expect(close).toBe('─'.repeat(96))
+  const drawn = await texts(ui)
+  const { open, close } = around(drawn.split('\n'), 'git status --short')
+  expect(open).toBe('```bash')
+  expect(close).toBe('```')
+  expect(drawn).not.toMatch(/─{4}/)
   expect(await seg(ui, /^bash$/)).toContainEqual(expect.objectContaining({ color: 'blackBright' }))
-  expect((await seg(ui, /^── $/))[0]).toEqual(expect.objectContaining({ color: '#b8a557' }))
+  expect((await seg(ui, /^```$/))[0]).toEqual(expect.objectContaining({ color: '#3d7a3d' }))
   await ui.unmount()
 })
 
-test('an unlabelled fence gets a plain opening rule', async ($, on) => {
+test('an unlabelled fence gets a bare opening fence', async ($, on) => {
   const ui = await mount($, on, 'Run:\n\n```\nmake\n```')
   const { open, close } = around((await texts(ui)).split('\n'), 'make')
-  expect(open).toBe('─'.repeat(96))
-  expect(close).toBe('─'.repeat(96))
+  expect(open).toBe('```')
+  expect(close).toBe('```')
   await ui.unmount()
 })
 
-test('code that opens a section carries the section title in its rule, in the section colour', async ($, on) => {
+test('code that opens a section has the section title on its own line above the fence, in the section colour', async ($, on) => {
   const ui = await mount($, on, '**Steps**\n```bash\nls -la\n```\nThen check the output.')
-  const { open, close } = around((await texts(ui)).split('\n'), 'ls -la')
-  expect(open).toMatch(/^── Steps ─+$/)
-  expect(close).toBe('─'.repeat(96))
-  expect(await seg(ui, /^── Steps ─+$/)).toContainEqual(expect.objectContaining({ color: 'cyan' }))
-  expect(await seg(ui, /^─{96}$/)).toContainEqual(expect.objectContaining({ color: 'cyan' }))
+  const lines = (await texts(ui)).split('\n')
+  const { open, close } = around(lines, 'ls -la')
+  expect(open).toBe('```bash')
+  expect(close).toBe('```')
+  expect(lines[lines.indexOf('```bash') - 1]).toBe('Steps')
+  expect(await seg(ui, /^Steps$/)).toContainEqual(expect.objectContaining({ color: 'cyan' }))
   await ui.unmount()
 })
 

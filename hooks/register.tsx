@@ -247,10 +247,13 @@ function rule(label: Line, outer: number, tone: Style): Line {
   return [{ text: '── ', style: tone }, ...label, { text: ' ' + '─'.repeat(Math.max(0, outer - used)), style: tone }]
 }
 
-const codeLines = (part: { lang: string; code: string }, outer: number, tone: Style = 'border', title?: Line): Line[] => [
-  rule(title ?? (part.lang ? [{ text: part.lang, style: 'comment' as Style }] : []), outer, tone),
+const fence = (label: Line = []): Line => [{ text: '```', style: 'fence' }, ...label]
+
+const codeLines = (part: { lang: string; code: string }, outer: number, title?: Line): Line[] => [
+  ...(title?.length ? [title] : []),
+  fence(part.lang ? [{ text: part.lang, style: 'comment' }] : []),
   ...band(highlight(part.lang, part.code).flatMap(l => wrap(l, outer)), outer),
-  rule([], outer, tone),
+  fence(),
 ]
 
 const linkBlocks = (text: string, outer: number, tone: Style = 'border') =>
@@ -422,7 +425,7 @@ const drawAssistantMessage = async ($: any, e: any, next: any) => {
           flushPending()
           const heading = titled ? undefined : inline(section.title!).map(seg => ({ ...seg, style: seg.style ?? titleStyle }))
           titled = true
-          blocks.push({ code: codeLines(part, outer, tone, heading) })
+          blocks.push({ code: codeLines(part, outer, heading) })
           continue
         }
         pending.push(...(pending.length ? [[]] : []), ...partLines(part, inner))
@@ -433,7 +436,7 @@ const drawAssistantMessage = async ($: any, e: any, next: any) => {
     }
     for (const part of section.parts) {
       if ('lang' in part) {
-        blocks.push({ code: codeLines(part, outer, 'frame') })
+        blocks.push({ code: codeLines(part, outer) })
         continue
       }
       for (const paragraph of part.text.split(/\n\s*\n/)) {

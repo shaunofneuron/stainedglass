@@ -12,7 +12,7 @@ Claude can draw panels like this with the `show` tool: banners, tables with gaug
 
 ![An Edit row with green and red diff bands, followed by a boxed reply](docs/edit.svg)
 
-Tool rows collapse to one line, edits show their hunks on diff bands, and code blocks are highlighted between rules so they copy cleanly.
+Tool rows collapse to one line, edits show their hunks on diff bands, and code blocks are highlighted between markdown fences, so a copy pastes as markdown.
 
 All colours come from your terminal's own 16-colour theme, so it works in light and dark.
 
