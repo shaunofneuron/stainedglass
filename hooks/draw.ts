@@ -78,7 +78,7 @@ export const TEXT_PROPS: Record<Style, { color?: string; backgroundColor?: strin
   plan: { color: 'cyan' },
   find: { color: 'blueBright' },
   change: { color: '#c678dd' },
-  frame: { color: 'yellow' },
+  frame: { color: '#b8a557' },
   risk: { color: '#e5a04b' },
 }
 
