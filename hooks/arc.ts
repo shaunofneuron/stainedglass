@@ -20,7 +20,11 @@ const short = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n - 1).t
 const withLast = (turns: Turn[], fn: (t: Turn) => Turn) => (turns.length ? [...turns.slice(0, -1), fn(turns[turns.length - 1]!)] : turns)
 
 export function startTurn(turns: Turn[], prompt: string, at: number): Turn[] {
-  const first = prompt.replace(/<\/?pasted_content[^>]*>/g, '').split('\n').find(l => l.trim())?.trim() ?? ''
+  const tag = prompt.match(/^\s*<([a-z][\w-]*)[^>]*>/)?.[1]
+  const first =
+    tag && tag !== 'pasted_content'
+      ? `↳ ${tag.replace(/[-_]/g, ' ')}`
+      : (prompt.replace(/<\/?pasted_content[^>]*>/g, '').split('\n').find(l => l.trim())?.trim() ?? '')
   return [...turns, { prompt: first, at, counts: zero(), files: [], agents: [], commits: 0, findings: [] }].slice(-MAX_TURNS)
 }
 
