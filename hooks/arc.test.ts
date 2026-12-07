@@ -1,0 +1,72 @@
+import { expect, test } from 'claude-code/testing'
+import { arcBlocks, lead, recordReply, recordTool, startTurn } from './arc'
+import type { Turn } from './arc'
+
+const T0 = Date.parse('2026-12-07T09:00:00Z')
+
+function investigation(): Turn[] {
+  let t: Turn[] = []
+  t = startTurn(t, 'why did the staging restart 504 after the config change?\nmore detail', T0)
+  t = recordTool(t, { tool: 'Read', input: { file_path: '/x/a.log' } })
+  t = recordTool(t, { tool: 'Grep', input: {} })
+  t = recordTool(t, { tool: 'Bash', input: { command: 'kubectl get pods' }, isError: true })
+  t = recordTool(t, { tool: 'Agent', input: { description: 'Survey proxy logs' } })
+  t = recordTool(t, { tool: 'WebSearch', input: {} })
+  t = recordReply(t, '**Root cause**\nPods never restarted.\n\n**Not verified**\nVPN was down.', T0 + 5 * 60_000)
+  t = startTurn(t, 'ok what next', T0 + 6 * 60_000)
+  t = recordReply(t, 'Either cause leads to the same next step:\n\n1. Run pod-age [recommended]\n2. Restart again', T0 + 8 * 60_000)
+  return t
+}
+
+test('a turn records its prompt, what its tools did, and what its reply found or asked', () => {
+  const [first, second] = investigation()
+  expect(first!.prompt).toBe('why did the staging restart 504 after the config change?')
+  expect(first!.counts).toEqual({ read: 2, cmd: 1, edit: 0, agent: 1, web: 1, failed: 1 })
+  expect(first!.agents).toEqual(['Survey proxy logs'])
+  expect(first!.findings).toEqual([{ title: 'Root cause', tone: 'find' }, { title: 'Not verified', tone: 'warn' }])
+  expect(first!.ms).toBe(5 * 60_000)
+  expect(second!.decision).toBe('Either cause leads to the same next step')
+})
+
+test('edits and test runs are counted with the files they touched', () => {
+  let t = startTurn([], 'fix the gauge colour', T0)
+  t = recordTool(t, { tool: 'Edit', input: { file_path: '/r/hooks/draw.ts' } })
+  t = recordTool(t, { tool: 'Write', input: { file_path: '/r/hooks/draw.test.ts' } })
+  t = recordTool(t, { tool: 'Edit', input: { file_path: '/r/hooks/draw.ts' } })
+  t = recordTool(t, { tool: 'Bash', input: { command: 'claude plugin test .' }, tests: { pass: 101, fail: 0 } })
+  expect(t[0]!.files).toEqual(['/r/hooks/draw.ts', '/r/hooks/draw.test.ts'])
+  expect(t[0]!.counts.edit).toBe(3)
+  expect(t[0]!.tests).toEqual({ pass: 101, fail: 0 })
+})
+
+test('edits or commits make the project lead; reading, running and researching make the arc lead', () => {
+  expect(lead(investigation())).toBe('arc')
+  let t = startTurn([], 'ship it', T0)
+  t = recordTool(t, { tool: 'Edit', input: { file_path: '/r/a.ts' } })
+  expect(lead(t)).toBe('project')
+  let c = startTurn([], 'commit', T0)
+  c = recordTool(c, { tool: 'Bash', input: { command: 'git commit -qm "x"' } })
+  expect(lead(c)).toBe('project')
+})
+
+test('the arc strip marks each stage the session reached and what it is waiting on', () => {
+  const blocks = arcBlocks(investigation(), T0 + 10 * 60_000, 'full') as any[]
+  const strip = blocks.find(b => b.type === 'phases')
+  expect(strip.steps.map((s: any) => [s.name, s.status])).toEqual([
+    ['Asked', 'complete'],
+    ['Found', 'complete'],
+    ['Changed', 'locked'],
+    ['Verified', 'locked'],
+    ['Waiting on you', 'current'],
+  ])
+  const text = JSON.stringify(blocks)
+  expect(text).toContain('Root cause')
+  expect(text).toContain('Survey proxy logs')
+  expect(text).toContain('Either cause leads to the same next step')
+  expect(blocks[0].title).toMatch(/^Session · 2 turns · 10m$/)
+})
+
+test('the compact arc is a strip and the last turns only', () => {
+  const blocks = arcBlocks(investigation(), T0 + 10 * 60_000, 'compact') as any[]
+  expect(blocks.map(b => b.type)).toEqual(['phases', 'table'])
+})

@@ -239,7 +239,7 @@ function render(project: Project | null, o: { prs: Pr[]; commits: string[]; star
 
 const lines = (out: string | null) => (out === null ? null : out.split('\n').filter(l => l.trim()).length)
 
-export async function gather(root: string, io: Io, now: Date, prev: Snapshot | null): Promise<{ title: string; blocks: Block[]; snap: Snapshot; repo: string }> {
+export async function gather(root: string, io: Io, now: Date, prev: Snapshot | null): Promise<{ title: string; blocks: Block[]; snap: Snapshot; repo: string; isRepo: boolean }> {
   const planning = await findPlanning(io, root)
   const repo = planning ? parent(planning) : root
   const [branch, first, ahead, dirty, last, raw, project] = await Promise.all([
@@ -260,5 +260,5 @@ export async function gather(root: string, io: Io, now: Date, prev: Snapshot | n
   const git: Git = { unpushed: ahead && /^\d+$/.test(ahead.trim()) ? parseInt(ahead, 10) : null, dirty: lines(dirty), lastCommit: last?.trim() || null }
   const name = base(root)
   const blocks = render(project, { prs, commits, start, branch: branch?.trim() || '?', now, name, git, prev })
-  return { title: project?.title ?? name, blocks, snap: snapshot(project, prs, now.toISOString()), repo }
+  return { title: project?.title ?? name, blocks, snap: snapshot(project, prs, now.toISOString()), repo, isRepo: branch !== null }
 }

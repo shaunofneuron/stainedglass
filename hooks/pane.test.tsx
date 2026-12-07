@@ -53,8 +53,62 @@ test('a second /progress compares with the first run', async ($, on) => {
   await ui.unmount()
 })
 
-test('before any run the pane says it is loading', async ($) => {
+test('before any run the pane says it is loading', async ($, on) => {
+  on('clock.now', () => ({ value: 0 }))
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await ui.find({ type: 'Text' }))?.text).toMatch(/Loading progress/)
+  await ui.unmount()
+})
+
+const T0 = Date.parse('2026-12-07T09:00:00Z')
+const turn = (extra: Record<string, unknown>) => ({ prompt: 'why did it 504?', at: T0, ms: 60_000, counts: { read: 3, cmd: 1, edit: 0, agent: 1, web: 0, failed: 0 }, files: [], agents: ['Survey logs'], commits: 0, findings: [{ title: 'Root cause', tone: 'find' }], ...extra })
+const REPO = { title: 'infra', blocks: [{ type: 'banner', title: 'infra', lines: ['PRs open {measure:2}'] }, { type: 'kv', title: 'Open pull requests', rows: [['{id:#1}', 'x']] }, { type: 'kv', title: 'Where things stand', rows: [['branch', 'main']] }], ms: 900, baseline: null, isRepo: true }
+
+const seeded = (on: any, turns: unknown[]) => {
+  on('clock.now', () => ({ value: T0 + 10 * 60_000 }))
+  on('state.get', (_: any, e: any) => ({
+    value: { value: e.key === 'arc' ? { shape: 'arc-1', value: turns } : { shape: 'progress-1', value: REPO }, version: 1 },
+  }))
+}
+const drawnText = async (ui: any) => (await ui.findAll({ type: 'Text' })).map((t: any) => t.text).join('\n')
+
+test('an investigating session leads with its arc, and the repo shrinks to its banner and PRs', async ($, on) => {
+  seeded(on, [turn({})])
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const drawn = await drawnText(ui)
+  expect(drawn.indexOf('Session · 1 turns')).toBeGreaterThan(-1)
+  expect(drawn.indexOf('Session · 1 turns')).toBeLessThan(drawn.indexOf('infra'))
+  expect(drawn).toContain('Root cause')
+  expect(drawn).not.toContain('Where things stand')
+  await ui.unmount()
+})
+
+test('a session that changed code leads with the project, and the arc follows compact', async ($, on) => {
+  seeded(on, [turn({ counts: { read: 1, cmd: 0, edit: 2, agent: 0, web: 0, failed: 0 }, files: ['/r/a.ts'] })])
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const drawn = await drawnText(ui)
+  expect(drawn).toContain('Where things stand')
+  expect(drawn.indexOf('infra')).toBeLessThan(drawn.indexOf('Turns'))
+  expect(drawn).not.toContain('Session · ')
+  await ui.unmount()
+})
+
+test('turns, tool calls and replies are recorded live into the arc the pane draws', async ($, on) => {
+  let now = T0
+  on('clock.now', () => ({ value: (now += 30_000) }))
+  on('turn.start', (_: any, e: any) => ({ turnId: e.turnId }))
+  on('turn.complete', (_: any, e: any) => ({ text: e.answer }))
+  on('tool.call', () => ({ result: { stdout: '', stderr: '' } }))
+  await ($ as any).turn.start({ text: 'why did staging 504?', turnId: 'u1' })
+  await $.tool.call({ tool: 'Grep', pattern: 'x' } as never)
+  await $.tool.call({ tool: 'Agent', description: 'Survey proxy logs', prompt: 'p' } as never)
+  await ($ as any).turn.complete({ turnId: 'u1', reason: 'answer', durationMs: 1000, isAborted: false, answer: '**Root cause**\nThe pods never restarted.\n\nShould I run the pod-age check?' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const drawn = await drawnText(ui)
+  expect(drawn).toContain('Session · 1 turns')
+  expect(drawn).toContain('why did staging 504?')
+  expect(drawn).toContain('Survey proxy logs')
+  expect(drawn).toContain('Root cause')
+  expect(drawn).toContain('Should I run the pod-age check?')
   await ui.unmount()
 })

@@ -10,6 +10,8 @@ import { highlight } from './highlight'
 import { inline, markdown, urls } from './markdown'
 import { splitSections } from './sections'
 import { gather } from './progress'
+import { arcBlocks, lead, recordReply, recordTool, startTurn } from './arc'
+import type { Turn } from './arc'
 import type { Io, Snapshot } from './progress'
 import type { Part, Tone } from './sections'
 
@@ -22,6 +24,7 @@ const TONE_STYLE: Record<Tone, Style> = { border: 'frame', ok: 'ok', warn: 'risk
 const PROGRESS_PANE = 'progress'
 const REFRESH_MS = 5 * 60_000
 const progress = atom({ plugin: 'stainedglass', key: 'progress' } as const, null as Progress | null, { shape: 'progress-1' })
+const arc = atom({ plugin: 'stainedglass', key: 'arc' } as const, [] as Turn[], { shape: 'arc-1' })
 let refreshTimer: Timer | undefined
 
 const hostIo = ($: EngineInterface): Io => ({
@@ -48,23 +51,33 @@ async function refreshProgress($: EngineInterface, isNewBaseline: boolean) {
   }
   const prev = ((isNewBaseline ? await $.store.get(key) : shown?.baseline) ?? null) as Snapshot | null
   const out = await gather(root, hostIo($), new Date(started), prev)
-  const next: Progress = { title: out.title, blocks: out.blocks, ms: (await $.clock.now()) - started, baseline: prev }
+  const next: Progress = { title: out.title, blocks: out.blocks, ms: (await $.clock.now()) - started, baseline: prev, isRepo: out.isRepo }
   if (isNewBaseline) await $.store.set(key, out.snap)
   await $.store.set(`${key}:last`, next)
   await update($, progress, () => next)
   return out
 }
 
-function drawProgress($: EngineInterface, e: any, shown: Progress | null) {
+const REPO_GLANCE = ['banner', 'Open pull requests']
+
+function composeProgress(shown: Progress | null, turns: Turn[], now: number): Block[] {
+  const repo = shown?.isRepo ? (shown.blocks as Block[]) : []
+  if (!turns.length || lead(turns) === 'project') return [...repo, ...arcBlocks(turns, now, 'compact')]
+  const glance = repo.filter(b => REPO_GLANCE.includes(b.type === 'banner' ? 'banner' : String((b as { title?: string }).title)))
+  return [...arcBlocks(turns, now, 'full'), ...glance]
+}
+
+function drawProgress($: EngineInterface, e: any, shown: Progress | null, turns: Turn[], now: number) {
   const { Box, Text, Button } = $.ui.resolve(e) as any
-  if (!shown) return <Text dimColor>Loading progress…</Text>
+  const blocks = composeProgress(shown, turns, now)
+  if (!blocks.length) return <Text dimColor>Loading progress…</Text>
   const outer = Math.max(40, (e.props?.bodyColumns ?? 100) - 2)
   const lines: Line[] = []
-  for (const b of shown.blocks as Block[]) {
+  for (const b of blocks) {
     if (lines.length) lines.push([])
     lines.push(...block(b, outer))
   }
-  lines.push([], [{ text: `fetched in ${shown.ms}ms · refreshes every ${REFRESH_MS / 60_000}m`, style: 'info' }])
+  if (shown) lines.push([], [{ text: `fetched in ${shown.ms}ms · refreshes every ${REFRESH_MS / 60_000}m`, style: 'info' }])
   return (
     <Box flexDirection="column">
       {paint($, e, lines)}
@@ -648,6 +661,10 @@ export const register: Register = on => {
     const tool = e.tool as string
     if (tool === TOOL) return { result: 'Displayed to the user inline. Do not repeat its contents verbatim.' } as never
     const ran = (await next(e)) as any
+    if (!input.agentId && tool !== TOOL) {
+      const tests = tool === 'Bash' ? testCounts(bashText(ran.result) ?? '') : null
+      await update($, arc, turns => recordTool(turns ?? [], { tool, input, isError: !!ran.isError, tests }))
+    }
     if (!input.agentId && !ran.isError && [...TASK_TOOLS, 'TaskList'].includes(tool)) {
       await update($, tasks, list => applyTask(list ?? [], tool, input, ran.result))
     }
@@ -663,7 +680,20 @@ export const register: Register = on => {
     return { text: `Progress: ${banner.title ?? out.title}` }
   })
 
-  on('ui.render', { component: 'Pane', requestId: PROGRESS_PANE }, async ($, e) => drawProgress($, e, await read($, progress)))
+  on('ui.render', { component: 'Pane', requestId: PROGRESS_PANE }, async ($, e) => drawProgress($, e, await read($, progress), await read($, arc), await $.clock.now()))
+
+  on('turn.start', async ($, e, next) => {
+    const now = await $.clock.now()
+    if (!e.agentId) await update($, arc, turns => startTurn(turns ?? [], e.text, now))
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('turn.complete', async ($, e, next) => {
+    const done = await next(e)
+    const now = await $.clock.now()
+    if (!e.agentId && typeof e.answer === 'string') await update($, arc, turns => recordReply(turns ?? [], e.answer, now))
+    return done
+  }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'AbovePrompt' }, drawAbovePrompt)
 
