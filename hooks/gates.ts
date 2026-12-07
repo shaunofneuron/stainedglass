@@ -5,6 +5,7 @@ const TRAILING_LINES = 2
 const YES_NO = /^(should|shall|can|could|may|do|does|did|is|are|want|would|will)\b/i
 const TRADEOFF = /\s+[—–-]\s+/
 const RECOMMENDED = /\[(recommended|rec)\]|\(recommended\)/i
+const CHOICE = /^(options|choose|pick)|\b(choices?|choose|options|decide|decision|pick one)\b/i
 const SECTION_HEAD = /^\s*(\*\*[^*]{1,60}\*\*[.:]?|#{1,6}\s+.+)\s*$/
 
 export function plain(text: string): string {
@@ -44,7 +45,7 @@ export function splitOptions(answer: string): Split | null {
   const marked = rows.some(raw => RECOMMENDED.test(raw))
   if (question.endsWith('?')) {
     if (yesNo(question) && !marked) return null
-  } else if (!/^(options|choose|pick)/i.test(question)) {
+  } else if (!CHOICE.test(question)) {
     const asked = after.findIndex(l => plain(l).endsWith('?'))
     const usable = asked >= 0 && !yesNo(plain(after[asked]!)) && !(q >= 0 && SECTION_HEAD.test(at(q)))
     if (usable) {

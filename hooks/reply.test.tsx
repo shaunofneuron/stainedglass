@@ -370,6 +370,15 @@ test('a list with an item marked [recommended] is one decision box, even when th
   await ui.unmount()
 })
 
+test('an intro that names a choice turns the list under it into one decision box, with no question or marker', async ($, on) => {
+  const ui = await mount($, on, 'That still leaves the rollout choice:\n\n1. **Fix the controller.** Rerun the connector e2e.\n2. Keep the controller as is, and prove it on dev only.\n3. Give the kind-local test a real sink.')
+  const drawn = await texts(ui)
+  expect(await titled(ui, 'That still leaves the rollout choice')).toBeTruthy()
+  expect(drawn).toContain('[2] Keep the controller as is, and prove it on dev only.')
+  expect(await borders(ui)).toEqual(['magenta'])
+  await ui.unmount()
+})
+
 test('a yes/no question above a list of evidence is its own box; the evidence is not options', async ($, on) => {
   const ui = await mount($, on, 'I checked each cluster.\n\nShould I run both teardowns now?\n\n1. AWS Backup created both clusters.\n2. Nothing has used them.\n\nOne thing looks alarming but is not.')
   const drawn = await texts(ui)
