@@ -249,7 +249,7 @@ export async function gather(root: string, io: Io, now: Date, prev: Snapshot | n
     io.run(['git', 'rev-list', '--count', '@{u}..HEAD'], repo),
     io.run(['git', 'status', '--porcelain', '--', '.'], repo),
     io.run(['git', 'log', '-1', '--format=%cI'], repo),
-    io.run(['gh', 'pr', 'list', '--state', 'all', '--limit', '40', '--json', 'number,title,url,state,mergedAt,isDraft,reviewDecision'], repo),
+    io.run(['gh', 'pr', 'list', '--author', '@me', '--state', 'all', '--limit', '40', '--json', 'number,title,url,state,mergedAt,isDraft,reviewDecision'], repo),
     planning ? load(io, planning) : Promise.resolve(null),
   ])
   const start = (first ?? '').split(/\s+/).filter(Boolean)[0] ?? null

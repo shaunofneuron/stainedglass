@@ -55,7 +55,7 @@ const io = (files = FILES): Io => ({
     if (cmd.startsWith('git log')) return '2026-12-01T09:00:00Z\n2026-12-01T10:00:00Z\n2026-12-03T09:00:00Z\n'
     if (cmd.startsWith('git rev-list')) return '2\n'
     if (cmd.startsWith('git status')) return ' M a.ts\n'
-    if (cmd.startsWith('gh pr list')) return JSON.stringify(PRS)
+    if (cmd.startsWith('gh pr list')) return cmd.includes('--author @me') ? JSON.stringify(PRS) : JSON.stringify([...PRS, { number: 99, title: 'Someone else', state: 'OPEN', isDraft: false, reviewDecision: null }])
     return null
   },
 })
@@ -110,4 +110,10 @@ test('outside a planning folder the pane summarises the repo without calling out
   expect((out.blocks[0] as any).title).toBe('elsewhere')
   expect(text(out.blocks)).not.toContain('.planning')
   expect(out.blocks.map((b: any) => b.type)).toEqual(['banner', 'kv'])
+})
+
+test("only the user's own pull requests are shown, not everyone's in a shared repo", async () => {
+  const out = await gather('/r', io(), NOW, null)
+  expect(text(out.blocks)).not.toContain('Someone else')
+  expect(out.prs.map(p => p.number)).not.toContain(99)
 })
