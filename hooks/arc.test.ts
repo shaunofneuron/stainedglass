@@ -61,7 +61,10 @@ test('the arc strip marks each stage the session reached and what it is waiting 
     ['Waiting on you', 'current'],
   ])
   const text = JSON.stringify(blocks)
-  expect(text).toContain('Root cause')
+  expect(text).toContain('{find:●} Root cause')
+  expect(text).toContain('{risk:●} Not verified')
+  const drawn = block(blocks.find(b => b.title === 'Findings'), 80).map(l => l.map(seg => seg.text).join('')).join('\n')
+  expect(drawn).not.toContain('{')
   expect(text).toContain('Survey proxy logs')
   expect(text).toContain('Either cause leads to the same next step')
   expect(blocks[0].title).toMatch(/^Session · 2 turns · 10m$/)

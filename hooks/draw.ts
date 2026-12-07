@@ -83,7 +83,7 @@ export const TEXT_PROPS: Record<Style, { color?: string; backgroundColor?: strin
   fence: { color: '#3d7a3d' },
 }
 
-const MARKUP = /\{(id|range|measure|heading|ok|warn|bad|info):([^{}]*)\}/g
+const MARKUP = /\{(id|range|measure|heading|ok|warn|bad|info|find|risk|change):([^{}]*)\}/g
 const GAUGE_CELLS = 12
 const DENSITY = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█']
 export const MARK_GLYPHS: Record<MarkKind, [string, Style | undefined]> = {
