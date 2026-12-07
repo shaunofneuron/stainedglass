@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
-import { wrap } from './draw'
+import { block, wrap } from './draw'
 
 import { TEXT_PROPS } from './draw'
-import type { Line } from './draw'
+import type { Block, Line } from './draw'
 import { inline, markdown } from './markdown'
 
 const ANSI = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
@@ -78,4 +78,11 @@ test('a bold lead-in at the start of a line or list item takes the lead style', 
 test('a wrap never breaks between two styled pieces of one word, so punctuation stays with its number', () => {
   const rows = wrap([{ text: 'restarts after it rotates: 2 files, +41 −' }, { text: '6', style: 'count' }, { text: ', and 38 tests pass.' }], 42)
   expect(rows.map(r => r.map(s => s.text).join(''))).toEqual(['restarts after it rotates: 2 files, +41', '−6, and 38 tests pass.'])
+})
+
+test('a long kv value wraps under its own column, not back under the keys', () => {
+  const b: Block = { type: 'kv', title: 'Blockers', rows: [['#334', '{bad:blocks plans} · cleanup applied, never merged · plan no-op · needs review from two people before Monday, and the rest waits on it']] }
+  const lines = block(b, 80).map(l => l.map(s => s.text).join(''))
+  expect(lines[1]).toMatch(/^│ #334  blocks plans/)
+  expect(lines[2]).toMatch(/^│       \S/)
 })

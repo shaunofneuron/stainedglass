@@ -244,3 +244,4 @@ test('ctrl+o shows the engine row', async ($, on) => {
   expect((await ui.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
   await ui.unmount()
 })
+
