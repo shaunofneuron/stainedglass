@@ -156,6 +156,38 @@ test('a table footer draws below a rule as a totals row', async ($) => {
   }
 })
 
+test('a gauge with no target is progress: cyan while it fills, green when complete', async ($) => {
+  const input = {
+    blocks: [
+      { type: 'gauge', label: 'Plans', value: 4, max: 4 },
+      { type: 'gauge', label: 'Rows', value: 2, max: 4 },
+      { type: 'table', header: ['K', 'DONE'], rows: [['a', { gauge: 3, max: 3 }]] },
+    ],
+  }
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount(row(input, surface))
+    const bars = (await ui.findAll({ type: 'Text', text: /^[█░]+$/ })).map((t: any) => [t.text, t.props?.color])
+    expect(bars).toEqual([['████████████', 'green'], ['██████░░░░░░', 'cyan'], ['████████████', 'green']])
+    await ui.unmount()
+  }
+})
+
+test('a gauge with a target is capacity: red once it reaches its max', async ($) => {
+  const input = { blocks: [{ type: 'gauge', value: 75, max: 75, target: 70 }] }
+  const ui = await $.ui.mount(row(input, 'terminal'))
+  expect((await ui.find({ type: 'Text', text: /█/ }))?.props?.color).toBe('red')
+  await ui.unmount()
+})
+
+test('kv keys take inline styles instead of printing their braces', async ($) => {
+  const input = { blocks: [{ type: 'kv', rows: [['{id:#331}', 'needs review'], ['plain', 'x']] }] }
+  const ui = await $.ui.mount(row(input, 'terminal'))
+  const drawn = (await ui.findAll({ type: 'Text' })).map((t: any) => t.text).join('\n')
+  expect(drawn).not.toContain('{id:')
+  expect((await ui.find({ type: 'Text', text: /^#331$/ }))?.props?.color).toBe('cyan')
+  await ui.unmount()
+})
+
 test('a timeline draws its axis, marks and end labels', async ($) => {
   const input = {
     blocks: [

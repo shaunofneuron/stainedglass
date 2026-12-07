@@ -179,7 +179,9 @@ export function testBar(pass: number, fail: number): Line {
 export function gaugeLine(value: number, max: number, target?: number, tone?: Style): Line {
   const filled = Math.min(GAUGE_CELLS, Math.max(0, Math.round((value / max) * GAUGE_CELLS)))
   const tick = target === undefined ? -1 : Math.round((target / max) * GAUGE_CELLS)
-  const verdict: Style = tone ?? (value >= max ? 'bad' : target !== undefined && value >= target ? 'warn' : 'ok')
+  const progress: Style = value >= max ? 'ok' : 'id'
+  const capacity: Style = value >= max ? 'bad' : target !== undefined && value >= target ? 'warn' : 'ok'
+  const verdict: Style = tone ?? (target === undefined ? progress : capacity)
   const cells = Array.from({ length: GAUGE_CELLS }, (_, i) => (i === tick ? '▏' : i < filled ? '█' : '░'))
   return [{ text: cells.join(''), style: verdict }]
 }
@@ -341,8 +343,9 @@ export function block(b: Block, outer: number): Line[] {
     case 'text':
       return (b.lines ?? []).map(parse)
     case 'kv': {
-      const keyWidth = Math.max(0, ...(b.rows ?? []).map(([k]) => [...k].length))
-      const rows = (b.rows ?? []).map(([k, v]): Line => [{ text: k.padEnd(keyWidth) + '  ', style: 'info' }, ...parse(v)])
+      const keys = (b.rows ?? []).map(([k]) => parse(k).map(seg => (seg.style ? seg : { ...seg, style: 'info' as Style })))
+      const keyWidth = Math.max(0, ...keys.map(width))
+      const rows = (b.rows ?? []).map(([, v], i): Line => [...keys[i]!, { text: ' '.repeat(keyWidth - width(keys[i]!)) + '  ' }, ...parse(v)])
       return b.title ? frame(b.title, rows, outer) : rows
     }
     case 'table': {

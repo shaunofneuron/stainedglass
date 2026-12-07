@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, Timer } from 'claude-code'
 
-import type { Task, TaskStatus } from '../types'
+import type { Progress, Task, TaskStatus } from '../types'
 import { block, gaugeLine, options, strip, testBar, TEXT_PROPS, titleLabel, wrap } from './draw'
 import type { Block, Line, Seg, StepStatus, Style } from './draw'
 import { splitOptions } from './gates'
@@ -9,6 +9,8 @@ import { changeCounts, counts, diffLines, headLines, langOf, shortPath } from '.
 import { highlight } from './highlight'
 import { inline, markdown, urls } from './markdown'
 import { splitSections } from './sections'
+import { gather } from './progress'
+import type { Io, Snapshot } from './progress'
 import type { Part, Tone } from './sections'
 
 const TOOL = 'mcp__stainedglass__show'
@@ -16,6 +18,62 @@ const TASK_TOOLS = ['TodoWrite', 'TaskCreate', 'TaskUpdate']
 const QUIET_TOOLS = [TOOL, ...TASK_TOOLS]
 const OUTPUT_TAIL = 10
 const TONE_STYLE: Record<Tone, Style> = { border: 'frame', ok: 'ok', warn: 'risk', bad: 'bad', ask: 'decision', plan: 'plan', find: 'find', change: 'change' }
+
+const PROGRESS_PANE = 'progress'
+const REFRESH_MS = 5 * 60_000
+const progress = atom({ plugin: 'stainedglass', key: 'progress' } as const, null as Progress | null, { shape: 'progress-1' })
+let refreshTimer: Timer | undefined
+
+const hostIo = ($: EngineInterface): Io => ({
+  read: path => $.fs.read(path).catch(() => null),
+  list: async dir => (await $.fs.list(dir)).map(e => ({ name: e.name, isDir: e.kind === 'dir' })),
+  run: async (argv, cwd) => {
+    try {
+      const ran = await $.process.run(argv, { cwd, timeoutMs: 30_000 })
+      return ran.exitCode === 0 ? ran.stdout : null
+    } catch {
+      return null
+    }
+  },
+})
+
+async function refreshProgress($: EngineInterface, isNewBaseline: boolean) {
+  const started = await $.clock.now()
+  const root = await $.session.cwd()
+  const key = `progress:${root}`
+  const shown = await read($, progress)
+  if (!shown) {
+    const last = (await $.store.get(`${key}:last`)) as Progress | undefined
+    if (last) await update($, progress, () => last)
+  }
+  const prev = ((isNewBaseline ? await $.store.get(key) : shown?.baseline) ?? null) as Snapshot | null
+  const out = await gather(root, hostIo($), new Date(started), prev)
+  const next: Progress = { title: out.title, blocks: out.blocks, ms: (await $.clock.now()) - started, baseline: prev }
+  if (isNewBaseline) await $.store.set(key, out.snap)
+  await $.store.set(`${key}:last`, next)
+  await update($, progress, () => next)
+  return out
+}
+
+function drawProgress($: EngineInterface, e: any, shown: Progress | null) {
+  const { Box, Text, Button } = $.ui.resolve(e) as any
+  if (!shown) return <Text dimColor>Loading progress…</Text>
+  const outer = Math.max(40, (e.props?.bodyColumns ?? 100) - 2)
+  const lines: Line[] = []
+  for (const b of shown.blocks as Block[]) {
+    if (lines.length) lines.push([])
+    lines.push(...block(b, outer))
+  }
+  lines.push([], [{ text: `fetched in ${shown.ms}ms · refreshes every ${REFRESH_MS / 60_000}m`, style: 'info' }])
+  return (
+    <Box flexDirection="column">
+      {paint($, e, lines)}
+      <Button hotkey="r" onPress={() => void refreshProgress($, false).catch(() => {})}>
+        refresh
+      </Button>
+    </Box>
+  )
+}
 
 const tasks = atom({ plugin: 'stainedglass', key: 'tasks' } as const, [] as Task[], { shape: 'tasks-1' })
 
@@ -195,7 +253,7 @@ Blocks (each {type, ...}):
 - text {lines}                      unframed lines
 - kv {title?, rows: [[key, value]]} aligned key/value, framed when titled
 - table {title?, header, rows, footer?}  cells are strings, {gauge, max, target?}, or {segments: [{value, kind}], max?}: one bar split ok green, active cyan, warn yellow, bad red, rest dim; footer is a totals row
-- gauge {label?, value, max, target?, caption?}  12-cell bar, tick at target; green below target, yellow from target, red at max
+- gauge {label?, value, max, target?, caption?}  12-cell bar. No target means progress: cyan while it fills, green when complete. A target means capacity: tick at target, green below, yellow from target, red at max
 - timeline {title?, low, high, lowLabel?, highLabel?, density?, marks?: [{at, kind?, label?}], legend?}  low/high/at take numbers or ISO timestamps; timestamp ends label as HH:MM UTC
     kinds: highlight ★, point ▲, active ●, error ✗, marker ◆, reference ·
 - phases {steps: [{name, status: complete|current|locked}]}  ✓●○ strip
@@ -553,6 +611,7 @@ const drawToolResult = async ($: any, e: any, next: any) => {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.tool.register({ name: 'show', description: DESCRIPTION, inputSchema: SCHEMA, isDeferred: false })
+    await $.command.register({ name: 'progress', description: "Show this repo's progress in a pane that refreshes itself", immediate: true })
     return next(e)
   })
 
@@ -566,6 +625,17 @@ export const register: Register = on => {
     }
     return ran as never
   }).catch(($, e, next) => next(e))
+
+  on('command.run', { command: 'progress' }, async $ => {
+    void $.ui.open({ id: PROGRESS_PANE, title: 'Progress' })
+    const out = await refreshProgress($, true)
+    refreshTimer?.cancel?.()
+    refreshTimer = $.clock.every(REFRESH_MS, () => void refreshProgress($, false).catch(() => {}))
+    const banner = out.blocks[0] as { title?: string }
+    return { text: `Progress: ${banner.title ?? out.title}` }
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PROGRESS_PANE }, async ($, e) => drawProgress($, e, await read($, progress)))
 
   on('ui.render', { component: 'AbovePrompt' }, drawAbovePrompt)
 
