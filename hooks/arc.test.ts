@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { arcBlocks, lead, recordReply, recordTool, startTurn } from './arc'
+import { block, width } from './draw'
 import type { Turn } from './arc'
 
 const T0 = Date.parse('2026-12-07T09:00:00Z')
@@ -69,4 +70,16 @@ test('the arc strip marks each stage the session reached and what it is waiting 
 test('the compact arc is a strip and the last turns only', () => {
   const blocks = arcBlocks(investigation(), T0 + 10 * 60_000, 'compact') as any[]
   expect(blocks.map(b => b.type)).toEqual(['phases', 'table'])
+})
+
+test('a pasted prompt is recorded by its text, not its paste wrapper', () => {
+  const [t] = startTurn([], '<pasted_content id="3994">\nReply with exactly the following markdown\nmore\n</pasted_content>', T0)
+  expect(t!.prompt).toBe('Reply with exactly the following markdown')
+})
+
+test('the turn table fits a narrow pane by shortening what was asked', () => {
+  const blocks = arcBlocks(investigation(), T0 + 10 * 60_000, 'compact', 60) as any[]
+  const table = blocks.find(b => b.type === 'table')
+  const lines = block(table, 60)
+  expect(Math.max(...lines.map(width))).toBeLessThanOrEqual(60)
 })

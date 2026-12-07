@@ -130,22 +130,37 @@ function merged(line: Line): Line {
 
 export function wrap(line: Line, inner: number, hang = 0): Line[] {
   if (width(line) <= inner) return [line]
-  const words = line.flatMap(seg => seg.text.split(/(?<= )/).map(text => ({ text, style: seg.style })))
+  const words: Line[] = []
+  let word: Line = []
+  for (const seg of line)
+    for (const text of seg.text.split(/(?<= )/)) {
+      if (!text) continue
+      word.push({ text, style: seg.style })
+      if (text.endsWith(' ')) {
+        words.push(word)
+        word = []
+      }
+    }
+  if (word.length) words.push(word)
   const rows: Line[] = []
   let row: Line = []
-  for (const word of words) {
+  const trimmed = (w: Line) => w.map((seg, i) => (i === w.length - 1 ? { ...seg, text: seg.text.trimEnd() } : seg))
+  for (const w of words) {
     const room = inner - (rows.length ? hang : 0)
-    if (row.length && width([...row, { text: word.text.trimEnd() }]) > room) {
+    if (row.length && width([...row, ...trimmed(w)]) > room) {
       rows.push(row)
       row = []
     }
-    let rest = word.text
-    while ([...rest].length > room) {
-      rows.push([...row, { text: [...rest].slice(0, room).join(''), style: word.style }])
-      row = []
-      rest = [...rest].slice(room).join('')
+    for (const seg of w) {
+      let rest = seg.text
+      while (width([...row, { text: rest.trimEnd() }]) > room && [...rest].length > 0) {
+        const fit = Math.max(1, room - width(row))
+        rows.push([...row, { text: [...rest].slice(0, fit).join(''), style: seg.style }])
+        row = []
+        rest = [...rest].slice(fit).join('')
+      }
+      if (rest) row.push({ text: rest, style: seg.style })
     }
-    row.push({ text: rest, style: word.style })
   }
   if (row.length) rows.push(row)
   return rows.map((r, i) => merged([...(i ? [{ text: ' '.repeat(hang) }] : []), ...r.map((seg, j) => (j === r.length - 1 ? { ...seg, text: seg.text.trimEnd() } : seg))]))

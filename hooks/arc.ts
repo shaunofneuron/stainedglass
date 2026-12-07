@@ -20,7 +20,7 @@ const short = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n - 1).t
 const withLast = (turns: Turn[], fn: (t: Turn) => Turn) => (turns.length ? [...turns.slice(0, -1), fn(turns[turns.length - 1]!)] : turns)
 
 export function startTurn(turns: Turn[], prompt: string, at: number): Turn[] {
-  const first = prompt.split('\n').find(l => l.trim())?.trim() ?? ''
+  const first = prompt.replace(/<\/?pasted_content[^>]*>/g, '').split('\n').find(l => l.trim())?.trim() ?? ''
   return [...turns, { prompt: first, at, counts: zero(), files: [], agents: [], commits: 0, findings: [] }].slice(-MAX_TURNS)
 }
 
@@ -61,6 +61,11 @@ const sum = (turns: Turn[], k: keyof Counts) => turns.reduce((n, t) => n + t.cou
 const took = (ms: number) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))}s` : ms < 3_600_000 ? `${Math.round(ms / 60_000)}m` : `${(ms / 3_600_000).toFixed(1)}h`)
 const TONE_STYLE: Record<string, string> = { find: 'id', ok: 'ok', warn: 'warn', bad: 'bad', change: 'range' }
 
+function tally(c: Counts): string {
+  const parts = [c.read && `${c.read}r`, c.cmd && `${c.cmd}c`, c.edit && `{ok:${c.edit}e}`, c.agent && `${c.agent}a`, c.web && `${c.web}w`, c.failed && `{bad:✗${c.failed}}`].filter(Boolean)
+  return parts.join(' ') || '{info:talk}'
+}
+
 function activity(c: Counts): string {
   const parts = [
     c.read && `${c.read} read`,
@@ -97,19 +102,28 @@ function strip(turns: Turn[]) {
   }
 }
 
-function turnTable(turns: Turn[], count: number): Block {
+function turnTable(turns: Turn[], count: number, cols: number): Block {
+  const narrow = cols < 90
+  const withTime = cols >= 70
+  const asked = Math.max(12, Math.min(48, cols - (narrow ? 44 : 56)))
   const from = Math.max(0, turns.length - count)
   return {
     type: 'table',
     title: from ? `Last ${count} of ${turns.length} turns` : 'Turns',
-    header: ['turn', 'stage', 'asked', 'activity', 'took'],
-    rows: turns.slice(from).map((t, i) => [`{id:T${from + i + 1}}`, stage(t), short(t.prompt, 48), activity(t.counts), t.ms === undefined ? '{info:running}' : took(t.ms)]),
+    header: ['turn', 'stage', 'asked', 'activity', ...(withTime ? ['took'] : [])],
+    rows: turns.slice(from).map((t, i) => [
+      `{id:T${from + i + 1}}`,
+      stage(t),
+      short(t.prompt, asked),
+      narrow ? tally(t.counts) : activity(t.counts),
+      ...(withTime ? [t.ms === undefined ? '{info:running}' : took(t.ms)] : []),
+    ]),
   }
 }
 
-export function arcBlocks(turns: Turn[], now: number, mode: 'full' | 'compact'): Block[] {
+export function arcBlocks(turns: Turn[], now: number, mode: 'full' | 'compact', cols = 110): Block[] {
   if (!turns.length) return []
-  if (mode === 'compact') return [strip(turns), turnTable(turns, 5)]
+  if (mode === 'compact') return [strip(turns), turnTable(turns, 5, cols)]
   const last = turns[turns.length - 1]!
   const total = (k: keyof Counts) => sum(turns, k)
   const blocks: Block[] = [
@@ -123,7 +137,7 @@ export function arcBlocks(turns: Turn[], now: number, mode: 'full' | 'compact'):
       ],
     },
     strip(turns),
-    turnTable(turns, 12),
+    turnTable(turns, 12, cols),
   ]
   const findings = turns.flatMap((t, i) => t.findings.map(f => `{id:T${i + 1}} {${TONE_STYLE[f.tone] ?? 'id'}:●} ${short(f.title, 80)}`))
   if (findings.length) blocks.push({ type: 'box', title: 'Findings', lines: findings.slice(-12) })
