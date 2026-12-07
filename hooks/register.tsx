@@ -25,6 +25,8 @@ const PROGRESS_PANE = 'progress'
 const REFRESH_MS = 5 * 60_000
 const progress = atom({ plugin: 'stainedglass', key: 'progress' } as const, null as Progress | null, { shape: 'progress-1' })
 const arc = atom({ plugin: 'stainedglass', key: 'arc' } as const, [] as Turn[], { shape: 'arc-1' })
+const PROGRESS_NAMES = ['progress', 'stainedglass-progress']
+let progressName: string | undefined
 let refreshTimer: Timer | undefined
 
 const hostIo = ($: EngineInterface): Io => ({
@@ -60,18 +62,18 @@ async function refreshProgress($: EngineInterface, isNewBaseline: boolean) {
 
 const REPO_GLANCE = ['banner', 'Open pull requests']
 
-function composeProgress(shown: Progress | null, turns: Turn[], now: number): Block[] {
+function composeProgress(shown: Progress | null, turns: Turn[], now: number, cols: number): Block[] {
   const repo = shown?.isRepo ? (shown.blocks as Block[]) : []
-  if (!turns.length || lead(turns) === 'project') return [...repo, ...arcBlocks(turns, now, 'compact')]
+  if (!turns.length || lead(turns) === 'project') return [...repo, ...arcBlocks(turns, now, 'compact', cols)]
   const glance = repo.filter(b => REPO_GLANCE.includes(b.type === 'banner' ? 'banner' : String((b as { title?: string }).title)))
-  return [...arcBlocks(turns, now, 'full'), ...glance]
+  return [...arcBlocks(turns, now, 'full', cols), ...glance]
 }
 
 function drawProgress($: EngineInterface, e: any, shown: Progress | null, turns: Turn[], now: number) {
   const { Box, Text, Button, Link } = $.ui.resolve(e) as any
-  const blocks = composeProgress(shown, turns, now)
-  if (!blocks.length) return <Text dimColor>Loading progress…</Text>
   const outer = Math.max(40, (e.props?.bodyColumns ?? 100) - 2)
+  const blocks = composeProgress(shown, turns, now, outer)
+  if (!blocks.length) return <Text dimColor>Loading progress…</Text>
   const segs = (line: Line) => merged(line).map(seg => (seg.style ? <Text {...TEXT_PROPS[seg.style]}>{seg.text}</Text> : seg.text))
   const parts = blocks.map((b, i) => {
     const gap = i ? <Text> </Text> : null
@@ -673,7 +675,13 @@ const drawToolResult = async ($: any, e: any, next: any) => {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.tool.register({ name: 'show', description: DESCRIPTION, inputSchema: SCHEMA, isDeferred: false })
-    await $.command.register({ name: 'progress', description: "Show this repo's progress in a pane that refreshes itself", immediate: true })
+    for (const name of PROGRESS_NAMES) {
+      try {
+        await $.command.register({ name, description: "Show this session's progress, and the repo's, in a pane that refreshes itself", immediate: true })
+        progressName = name
+        break
+      } catch {}
+    }
     return next(e)
   })
 
@@ -692,14 +700,15 @@ export const register: Register = on => {
     return ran as never
   }).catch(($, e, next) => next(e))
 
-  on('command.run', { command: 'progress' }, async $ => {
+  on('command.run', async ($, e, next) => {
+    if (!progressName || e.command !== progressName) return next(e)
     void $.ui.open({ id: PROGRESS_PANE, title: 'Progress' })
     const out = await refreshProgress($, true)
     refreshTimer?.cancel?.()
     refreshTimer = $.clock.every(REFRESH_MS, () => void refreshProgress($, false).catch(() => {}))
     const banner = out.blocks[0] as { title?: string }
     return { text: `Progress: ${banner.title ?? out.title}` }
-  })
+  }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: PROGRESS_PANE }, async ($, e) => drawProgress($, e, await read($, progress), await read($, arc), await $.clock.now()))
 

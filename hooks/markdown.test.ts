@@ -1,4 +1,5 @@
 import { expect, test } from 'claude-code/testing'
+import { wrap } from './draw'
 
 import { TEXT_PROPS } from './draw'
 import type { Line } from './draw'
@@ -72,4 +73,9 @@ test('a bold lead-in at the start of a line or list item takes the lead style', 
   expect(styleOf(lines, 'Note.')).toBe('lead')
   expect(styleOf(lines, 'bold')).toBe('strong')
   expect(TEXT_PROPS.lead).toEqual({ color: 'magentaBright', bold: true })
+})
+
+test('a wrap never breaks between two styled pieces of one word, so punctuation stays with its number', () => {
+  const rows = wrap([{ text: 'restarts after it rotates: 2 files, +41 −' }, { text: '6', style: 'count' }, { text: ', and 38 tests pass.' }], 42)
+  expect(rows.map(r => r.map(s => s.text).join(''))).toEqual(['restarts after it rotates: 2 files, +41', '−6, and 38 tests pass.'])
 })

@@ -9,12 +9,12 @@ const PANE = {
 
 const ROADMAP = '# Roadmap: Widget\n\n- [ ] **Phase 1: Core** - x\n\n- [x] 01-01-PLAN.md — Parser\n- [ ] 01-02-PLAN.md — Evaluator\n'
 
-const host = (on: any) => {
+const host = (on: any, seen: { commands: string[]; tools: string[]; refuse?: string } = { commands: [], tools: [] }) => {
   let now = Date.parse('2026-12-04T12:00:00Z')
   const store = new Map<string, unknown>()
   on('clock.now', () => ({ value: (now += 250) }))
   on('clock.every', () => ({ value: null }))
-  on('tool.register', () => ({ value: {} }))
+  on('tool.register', (_: any, e: any) => (seen.tools.push(e.name), { value: {} }))
   on('session.cwd', () => ({ value: '/r' }))
   on('store.get', (_: any, e: any) => ({ value: store.get(e.key) }))
   on('store.set', (_: any, e: any) => (store.set(e.key, e.value), { value: undefined }))
@@ -22,7 +22,11 @@ const host = (on: any) => {
   on('fs.list', () => ({ value: [] }))
   on('process.run', (_: any, e: any) => ({ value: { exitCode: e.argv[0] === 'git' && e.argv[1] === 'rev-parse' ? 0 : 1, stdout: 'main\n', stderr: '' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('command.register', () => ({ value: {} }))
+  on('command.register', (_: any, e: any) => {
+    if (e.name === seen.refuse) throw new Error(`"/${e.name}" refused: it is the user's /${e.name}`)
+    seen.commands.push(e.name)
+    return { value: {} }
+  })
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   return store
 }
@@ -122,4 +126,14 @@ test('open pull requests in the pane are links to the PR', async ($, on) => {
   expect(link?.props?.href).toBe('https://github.com/o/r/pull/317')
   expect(await drawnText(ui)).toContain('Retire old cache passwords')
   await ui.unmount()
+})
+
+test('when the user already owns /progress, the command registers under its own name and leaves theirs alone', async ($, on) => {
+  const seen = { commands: [] as string[], tools: [] as string[], refuse: 'progress' }
+  host(on, seen)
+  await $.session.start({ cwd: '/r', surface: 'terminal', isInteractive: true })
+  expect(seen.tools).toContain('show')
+  expect(seen.commands).toEqual(['stainedglass-progress'])
+  const ran = (await $.command.run({ command: 'stainedglass-progress', args: '' } as never)) as any
+  expect(ran.text).toContain('Widget · 1 / 2 plans')
 })
