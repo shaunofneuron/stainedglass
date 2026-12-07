@@ -112,3 +112,14 @@ test('turns, tool calls and replies are recorded live into the arc the pane draw
   expect(drawn).toContain('Should I run the pod-age check?')
   await ui.unmount()
 })
+
+test('open pull requests in the pane are links to the PR', async ($, on) => {
+  const repo = { ...REPO, prs: [{ number: 317, title: 'Retire old cache passwords', url: 'https://github.com/o/r/pull/317', status: '{warn:needs review}' }] }
+  on('clock.now', () => ({ value: T0 }))
+  on('state.get', (_: any, e: any) => ({ value: { value: e.key === 'arc' ? { shape: 'arc-1', value: [] } : { shape: 'progress-1', value: repo }, version: 1 } }))
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const link = await ui.find({ type: 'Link' })
+  expect(link?.props?.href).toBe('https://github.com/o/r/pull/317')
+  expect(await drawnText(ui)).toContain('Retire old cache passwords')
+  await ui.unmount()
+})

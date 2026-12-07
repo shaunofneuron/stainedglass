@@ -1,6 +1,6 @@
 export type TaskStatus = 'pending' | 'in_progress' | 'completed'
 export type Task = { id: string; subject: string; activeForm?: string; status: TaskStatus; blockedBy: string[] }
-export type Progress = { title: string; blocks: unknown[]; ms: number; baseline: unknown; isRepo: boolean }
+export type Progress = { title: string; blocks: unknown[]; ms: number; baseline: unknown; isRepo: boolean; prs?: { number: number; title: string; url: string; status: string }[] }
 export type Counts = { read: number; cmd: number; edit: number; agent: number; web: number; failed: number }
 export type Finding = { title: string; tone: 'border' | 'ok' | 'warn' | 'bad' | 'ask' | 'plan' | 'find' | 'change' }
 export type Turn = {

@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { Progress, Task, TaskStatus } from '../types'
-import { block, gaugeLine, options, strip, testBar, TEXT_PROPS, titleLabel, wrap } from './draw'
+import { block, gaugeLine, parse, options, strip, testBar, TEXT_PROPS, titleLabel, wrap } from './draw'
 import type { Block, Line, Seg, StepStatus, Style } from './draw'
 import { splitOptions } from './gates'
 import { changeCounts, counts, diffLines, headLines, langOf, shortPath } from './files'
@@ -51,7 +51,7 @@ async function refreshProgress($: EngineInterface, isNewBaseline: boolean) {
   }
   const prev = ((isNewBaseline ? await $.store.get(key) : shown?.baseline) ?? null) as Snapshot | null
   const out = await gather(root, hostIo($), new Date(started), prev)
-  const next: Progress = { title: out.title, blocks: out.blocks, ms: (await $.clock.now()) - started, baseline: prev, isRepo: out.isRepo }
+  const next: Progress = { title: out.title, blocks: out.blocks, ms: (await $.clock.now()) - started, baseline: prev, isRepo: out.isRepo, prs: out.prs }
   if (isNewBaseline) await $.store.set(key, out.snap)
   await $.store.set(`${key}:last`, next)
   await update($, progress, () => next)
@@ -68,19 +68,40 @@ function composeProgress(shown: Progress | null, turns: Turn[], now: number): Bl
 }
 
 function drawProgress($: EngineInterface, e: any, shown: Progress | null, turns: Turn[], now: number) {
-  const { Box, Text, Button } = $.ui.resolve(e) as any
+  const { Box, Text, Button, Link } = $.ui.resolve(e) as any
   const blocks = composeProgress(shown, turns, now)
   if (!blocks.length) return <Text dimColor>Loading progress…</Text>
   const outer = Math.max(40, (e.props?.bodyColumns ?? 100) - 2)
-  const lines: Line[] = []
-  for (const b of blocks) {
-    if (lines.length) lines.push([])
-    lines.push(...block(b, outer))
-  }
-  if (shown) lines.push([], [{ text: `fetched in ${shown.ms}ms · refreshes every ${REFRESH_MS / 60_000}m`, style: 'info' }])
+  const segs = (line: Line) => merged(line).map(seg => (seg.style ? <Text {...TEXT_PROPS[seg.style]}>{seg.text}</Text> : seg.text))
+  const parts = blocks.map((b, i) => {
+    const gap = i ? <Text> </Text> : null
+    if (b.type === 'kv' && b.title === 'Open pull requests' && shown?.prs?.length)
+      return (
+        <Box flexDirection="column">
+          {gap}
+          <Text {...TEXT_PROPS.heading}>Open pull requests</Text>
+          {shown.prs.map(pr => (
+            <Box flexDirection="row">
+              <Link href={pr.url} label={`#${pr.number}`} />
+              <Text wrap="truncate-end">
+                {'  '}
+                {segs([...parse(pr.status), { text: ` · ${pr.title}` }])}
+              </Text>
+            </Box>
+          ))}
+        </Box>
+      )
+    return (
+      <Box flexDirection="column">
+        {gap}
+        {paint($, e, block(b, outer))}
+      </Box>
+    )
+  })
   return (
     <Box flexDirection="column">
-      {paint($, e, lines)}
+      {parts}
+      {shown ? paint($, e, [[], [{ text: `fetched in ${shown.ms}ms · refreshes every ${REFRESH_MS / 60_000}m`, style: 'info' }]]) : null}
       <Button hotkey="r" onPress={() => void refreshProgress($, false).catch(() => {})}>
         refresh
       </Button>

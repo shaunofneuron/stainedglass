@@ -6,7 +6,8 @@ export type Io = {
   run: (argv: string[], cwd: string) => Promise<string | null>
 }
 export type Snapshot = { at: string; done: string[]; open: number[]; merged: number[] }
-export type Pr = { number: number; title: string; state: string; mergedAt?: string | null; isDraft?: boolean; reviewDecision?: string | null }
+export type Pr = { number: number; title: string; url?: string; state: string; mergedAt?: string | null; isDraft?: boolean; reviewDecision?: string | null }
+export type PrLink = { number: number; title: string; url: string; status: string }
 type Plan = { id: string; desc: string; done: boolean; wave: number; needsYou: boolean }
 type Phase = { number: string; name: string; plans: Plan[] }
 type Project = { title: string; phases: Phase[]; blockers: string[]; todos: string[] }
@@ -239,7 +240,7 @@ function render(project: Project | null, o: { prs: Pr[]; commits: string[]; star
 
 const lines = (out: string | null) => (out === null ? null : out.split('\n').filter(l => l.trim()).length)
 
-export async function gather(root: string, io: Io, now: Date, prev: Snapshot | null): Promise<{ title: string; blocks: Block[]; snap: Snapshot; repo: string; isRepo: boolean }> {
+export async function gather(root: string, io: Io, now: Date, prev: Snapshot | null): Promise<{ title: string; blocks: Block[]; snap: Snapshot; repo: string; isRepo: boolean; prs: PrLink[] }> {
   const planning = await findPlanning(io, root)
   const repo = planning ? parent(planning) : root
   const [branch, first, ahead, dirty, last, raw, project] = await Promise.all([
@@ -248,7 +249,7 @@ export async function gather(root: string, io: Io, now: Date, prev: Snapshot | n
     io.run(['git', 'rev-list', '--count', '@{u}..HEAD'], repo),
     io.run(['git', 'status', '--porcelain', '--', '.'], repo),
     io.run(['git', 'log', '-1', '--format=%cI'], repo),
-    io.run(['gh', 'pr', 'list', '--state', 'all', '--limit', '40', '--json', 'number,title,state,mergedAt,isDraft,reviewDecision'], repo),
+    io.run(['gh', 'pr', 'list', '--state', 'all', '--limit', '40', '--json', 'number,title,url,state,mergedAt,isDraft,reviewDecision'], repo),
     planning ? load(io, planning) : Promise.resolve(null),
   ])
   const start = (first ?? '').split(/\s+/).filter(Boolean)[0] ?? null
@@ -260,5 +261,6 @@ export async function gather(root: string, io: Io, now: Date, prev: Snapshot | n
   const git: Git = { unpushed: ahead && /^\d+$/.test(ahead.trim()) ? parseInt(ahead, 10) : null, dirty: lines(dirty), lastCommit: last?.trim() || null }
   const name = base(root)
   const blocks = render(project, { prs, commits, start, branch: branch?.trim() || '?', now, name, git, prev })
-  return { title: project?.title ?? name, blocks, snap: snapshot(project, prs, now.toISOString()), repo, isRepo: branch !== null }
+  const links = prs.filter(p => p.state === 'OPEN' && p.url).map(p => ({ number: p.number, title: short(p.title, 60), url: p.url!, status: prStatus(p) }))
+  return { title: project?.title ?? name, blocks, snap: snapshot(project, prs, now.toISOString()), repo, isRepo: branch !== null, prs: links }
 }
