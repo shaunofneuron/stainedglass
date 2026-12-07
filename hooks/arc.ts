@@ -59,7 +59,7 @@ export function lead(turns: Turn[]): 'project' | 'arc' {
 
 const sum = (turns: Turn[], k: keyof Counts) => turns.reduce((n, t) => n + t.counts[k], 0)
 const took = (ms: number) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))}s` : ms < 3_600_000 ? `${Math.round(ms / 60_000)}m` : `${(ms / 3_600_000).toFixed(1)}h`)
-const TONE_STYLE: Record<string, string> = { find: 'id', ok: 'ok', warn: 'warn', bad: 'bad', change: 'range' }
+const TONE_STYLE: Record<string, string> = { find: 'find', ok: 'ok', warn: 'risk', bad: 'bad', change: 'change' }
 
 function tally(c: Counts): string {
   const parts = [c.read && `${c.read}r`, c.cmd && `${c.cmd}c`, c.edit && `{ok:${c.edit}e}`, c.agent && `${c.agent}a`, c.web && `${c.web}w`, c.failed && `{bad:✗${c.failed}}`].filter(Boolean)
