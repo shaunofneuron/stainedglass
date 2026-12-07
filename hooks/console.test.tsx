@@ -34,7 +34,7 @@ const bash = (props: Record<string, unknown>) =>
     ...props,
   })
 
-test('a Bash row shows the command verbatim and uncoloured, then its outcome', async ($, on) => {
+test('a Bash row shows the command verbatim and highlighted as shell, then its outcome', async ($, on) => {
   clock(on)
   const cases: [Record<string, unknown>, string, string][] = [
     [{ isRunning: true }, '● running', 'cyan'],
@@ -45,12 +45,23 @@ test('a Bash row shows the command verbatim and uncoloured, then its outcome', a
   for (const [props, outcome, color] of cases) {
     const ui = await $.ui.mount(bash(props) as never)
     expect(await texts(ui)).toMatch(/Command:[\s\S]*Show working tree status/)
-    const command = await ui.find({ type: 'Text', text: /^  git status --short$/ })
-    expect(command).toBeTruthy()
-    expect(command?.props?.color).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /^  git status --short$/ })).toBeTruthy()
+    expect((await ui.find({ type: 'Text', text: /^git$/ }))?.props).toEqual(expect.objectContaining({ color: 'whiteBright', bold: true }))
+    expect((await ui.find({ type: 'Text', text: /^--short$/ }))?.props?.color).toBe('cyanBright')
     expect((await ui.find({ type: 'Text', text: new RegExp(`^${outcome}$`) }))?.props?.color).toBe(color)
     await ui.unmount()
   }
+})
+
+test('a heredoc in a Bash command is highlighted in the language that reads it', async ($, on) => {
+  clock(on)
+  const command = "python3 - <<'EOF'\nimport json\nprint('hi')\nEOF\ncat > a.ts <<'EOF'\nconst x = 1\nEOF\ngit status"
+  const ui = await $.ui.mount(bash({ input: { command } }) as never)
+  expect((await ui.find({ type: 'Text', text: /^import$/ }))?.props?.color).toBe('magenta')
+  expect((await ui.find({ type: 'Text', text: /^const$/ }))?.props?.color).toBe('magenta')
+  expect((await ui.find({ type: 'Text', text: /^'hi'$/ }))?.props?.color).toBe('greenBright')
+  expect(await ui.find({ type: 'Text', text: /^  EOF$/ })).toBeTruthy()
+  await ui.unmount()
 })
 
 test('an expanded Bash row is the engine row', async ($, on) => {

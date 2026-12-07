@@ -538,6 +538,33 @@ const drawToolGroup = async ($: any, e: any, next: any) => {
   return <Text dimColor>{`${e.props.isActive ? '●' : '✓'} ${groupLine(e.props.calls)}`}</Text>
 }
 
+const HEREDOC = /<<-?\s*(['"]?)(\w+)\1/
+
+function heredocLang(line: string): string {
+  if (/\bpython3?\b/.test(line)) return 'python'
+  if (/\b(node|tsx|deno|bun)\b/.test(line)) return 'ts'
+  if (/\bruby\b/.test(line)) return 'ruby'
+  const target = line.match(/>\s*(\S+)/)?.[1]
+  return target ? langOf(target) : ''
+}
+
+export function commandLines(command: string): Line[] {
+  const lines = command.split('\n')
+  const out: Line[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!
+    out.push(line ? highlight('bash', line)[0]! : [])
+    const doc = line.match(HEREDOC)
+    if (!doc) continue
+    const end = lines.findIndex((l, j) => j > i && l.trim() === doc[2])
+    const stop = end < 0 ? lines.length : end
+    out.push(...highlight(heredocLang(line), lines.slice(i + 1, stop).join('\n')))
+    if (end >= 0) out.push([{ text: lines[end]! }])
+    i = stop
+  }
+  return out
+}
+
 const drawToolUse = async ($: any, e: any, next: any) => {
   if (e.props.isExpanded) return next(e)
   if (e.props.tool === 'Bash') {
@@ -550,11 +577,12 @@ const drawToolUse = async ($: any, e: any, next: any) => {
           <Text bold>Command:</Text>
           {input.description ? <Text dimColor>{`  ${input.description}`}</Text> : null}
         </Text>
-        {String(input.command ?? '')
-          .split('\n')
-          .map(line => (
-            <Text wrap="wrap">{`  ${line}`}</Text>
-          ))}
+        {commandLines(String(input.command ?? '')).map(line => (
+          <Text wrap="wrap">
+            {'  '}
+            {merged(line).map(seg => (seg.style ? <Text {...TEXT_PROPS[seg.style]}>{seg.text}</Text> : seg.text))}
+          </Text>
+        ))}
         <Text {...TEXT_PROPS[status.style!]}>{status.text}</Text>
       </Box>
     )
