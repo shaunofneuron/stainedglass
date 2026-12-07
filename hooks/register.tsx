@@ -10,7 +10,7 @@ import { highlight } from './highlight'
 import { inline, markdown, urls } from './markdown'
 import { splitSections } from './sections'
 import { gather } from './progress'
-import { arcBlocks, lead, recordReply, recordTool, startTurn } from './arc'
+import { arcBlocks, lead, recordReply, recordTool, sessionRefs, startTurn } from './arc'
 import type { Turn } from './arc'
 import type { Io, Snapshot } from './progress'
 import type { Part, Tone } from './sections'
@@ -24,7 +24,7 @@ const TONE_STYLE: Record<Tone, Style> = { border: 'frame', ok: 'ok', warn: 'risk
 const PROGRESS_PANE = 'progress'
 const REFRESH_MS = 5 * 60_000
 const progress = atom({ plugin: 'stainedglass', key: 'progress' } as const, null as Progress | null, { shape: 'progress-1' })
-const arc = atom({ plugin: 'stainedglass', key: 'arc' } as const, [] as Turn[], { shape: 'arc-1' })
+const arc = atom({ plugin: 'stainedglass', key: 'arc' } as const, [] as Turn[], { shape: 'arc-2' })
 const PROGRESS_NAMES = ['progress', 'stainedglass-progress']
 let progressName: string | undefined
 let refreshTimer: Timer | undefined
@@ -52,7 +52,7 @@ async function refreshProgress($: EngineInterface, isNewBaseline: boolean) {
     if (last) await update($, progress, () => last)
   }
   const prev = ((isNewBaseline ? await $.store.get(key) : shown?.baseline) ?? null) as Snapshot | null
-  const out = await gather(root, hostIo($), new Date(started), prev)
+  const out = await gather(root, hostIo($), new Date(started), prev, sessionRefs(await read($, arc)))
   const next: Progress = { title: out.title, blocks: out.blocks, ms: (await $.clock.now()) - started, baseline: prev, isRepo: out.isRepo, prs: out.prs }
   if (isNewBaseline) await $.store.set(key, out.snap)
   await $.store.set(`${key}:last`, next)
@@ -692,7 +692,8 @@ export const register: Register = on => {
     const ran = (await next(e)) as any
     if (!input.agentId && tool !== TOOL) {
       const tests = tool === 'Bash' ? testCounts(bashText(ran.result) ?? '') : null
-      await update($, arc, turns => recordTool(turns ?? [], { tool, input, isError: !!ran.isError, tests }))
+      const output = tool === 'Bash' ? bashText(ran.result) : null
+      await update($, arc, turns => recordTool(turns ?? [], { tool, input, output, isError: !!ran.isError, tests }))
     }
     if (!input.agentId && !ran.isError && [...TASK_TOOLS, 'TaskList'].includes(tool)) {
       await update($, tasks, list => applyTask(list ?? [], tool, input, ran.result))

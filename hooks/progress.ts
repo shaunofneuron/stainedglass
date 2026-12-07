@@ -240,24 +240,37 @@ function render(project: Project | null, o: { prs: Pr[]; commits: string[]; star
 
 const lines = (out: string | null) => (out === null ? null : out.split('\n').filter(l => l.trim()).length)
 
-export async function gather(root: string, io: Io, now: Date, prev: Snapshot | null): Promise<{ title: string; blocks: Block[]; snap: Snapshot; repo: string; isRepo: boolean; prs: PrLink[] }> {
+export type Related = { prs: number[]; branches: string[] }
+const PR_FIELDS = 'number,title,url,state,mergedAt,isDraft,reviewDecision'
+
+const json = <T>(raw: string | null, fallback: T): T => {
+  try {
+    return raw ? (JSON.parse(raw) ?? fallback) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+export async function gather(root: string, io: Io, now: Date, prev: Snapshot | null, related: Related): Promise<{ title: string; blocks: Block[]; snap: Snapshot; repo: string; isRepo: boolean; prs: PrLink[] }> {
   const planning = await findPlanning(io, root)
   const repo = planning ? parent(planning) : root
-  const [branch, first, ahead, dirty, last, raw, project] = await Promise.all([
+  const [branch, first, ahead, dirty, last, project] = await Promise.all([
     io.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], repo),
     planning ? io.run(['git', 'log', '--reverse', '--format=%cI', '--', '.'], planning) : Promise.resolve(null),
     io.run(['git', 'rev-list', '--count', '@{u}..HEAD'], repo),
     io.run(['git', 'status', '--porcelain', '--', '.'], repo),
     io.run(['git', 'log', '-1', '--format=%cI'], repo),
-    io.run(['gh', 'pr', 'list', '--author', '@me', '--state', 'all', '--limit', '40', '--json', 'number,title,url,state,mergedAt,isDraft,reviewDecision'], repo),
     planning ? load(io, planning) : Promise.resolve(null),
   ])
   const start = (first ?? '').split(/\s+/).filter(Boolean)[0] ?? null
   const commits = start ? ((await io.run(['git', 'log', '--format=%cI', '--', '.'], repo)) ?? '').split(/\s+/).filter(Boolean) : []
-  let prs: Pr[] = []
-  try {
-    prs = raw ? JSON.parse(raw) : []
-  } catch {}
+  const current = branch?.trim()
+  const branches = [...new Set([...related.branches, ...(current && !/^(main|master|HEAD|\?)$/.test(current) ? [current] : [])])]
+  const found = await Promise.all([
+    ...related.prs.map(async n => [json<Pr | null>(await io.run(['gh', 'pr', 'view', String(n), '--json', PR_FIELDS], repo), null)].filter((p): p is Pr => !!p)),
+    ...branches.map(async b => json<Pr[]>(await io.run(['gh', 'pr', 'list', '--head', b, '--state', 'all', '--json', PR_FIELDS], repo), [])),
+  ])
+  const prs = [...new Map(found.flat().map(p => [p.number, p])).values()]
   const git: Git = { unpushed: ahead && /^\d+$/.test(ahead.trim()) ? parseInt(ahead, 10) : null, dirty: lines(dirty), lastCommit: last?.trim() || null }
   const name = base(root)
   const blocks = render(project, { prs, commits, start, branch: branch?.trim() || '?', now, name, git, prev })

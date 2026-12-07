@@ -65,13 +65,13 @@ test('before any run the pane says it is loading', async ($, on) => {
 })
 
 const T0 = Date.parse('2026-12-07T09:00:00Z')
-const turn = (extra: Record<string, unknown>) => ({ prompt: 'why did it 504?', at: T0, ms: 60_000, counts: { read: 3, cmd: 1, edit: 0, agent: 1, web: 0, failed: 0 }, files: [], agents: ['Survey logs'], commits: 0, findings: [{ title: 'Root cause', tone: 'find' }], ...extra })
+const turn = (extra: Record<string, unknown>) => ({ prompt: 'why did it 504?', at: T0, ms: 60_000, counts: { read: 3, cmd: 1, edit: 0, agent: 1, web: 0, failed: 0 }, files: [], agents: ['Survey logs'], commits: 0, findings: [{ title: 'Root cause', tone: 'find' }], prs: [], branches: [], ...extra })
 const REPO = { title: 'infra', blocks: [{ type: 'banner', title: 'infra', lines: ['PRs open {measure:2}'] }, { type: 'kv', title: 'Open pull requests', rows: [['{id:#1}', 'x']] }, { type: 'kv', title: 'Where things stand', rows: [['branch', 'main']] }], ms: 900, baseline: null, isRepo: true }
 
 const seeded = (on: any, turns: unknown[]) => {
   on('clock.now', () => ({ value: T0 + 10 * 60_000 }))
   on('state.get', (_: any, e: any) => ({
-    value: { value: e.key === 'arc' ? { shape: 'arc-1', value: turns } : { shape: 'progress-1', value: REPO }, version: 1 },
+    value: { value: e.key === 'arc' ? { shape: 'arc-2', value: turns } : { shape: 'progress-1', value: REPO }, version: 1 },
   }))
 }
 const drawnText = async (ui: any) => (await ui.findAll({ type: 'Text' })).map((t: any) => t.text).join('\n')
@@ -120,7 +120,7 @@ test('turns, tool calls and replies are recorded live into the arc the pane draw
 test('open pull requests in the pane are links to the PR', async ($, on) => {
   const repo = { ...REPO, prs: [{ number: 317, title: 'Retire old cache passwords', url: 'https://github.com/o/r/pull/317', status: '{warn:needs review}' }] }
   on('clock.now', () => ({ value: T0 }))
-  on('state.get', (_: any, e: any) => ({ value: { value: e.key === 'arc' ? { shape: 'arc-1', value: [] } : { shape: 'progress-1', value: repo }, version: 1 } }))
+  on('state.get', (_: any, e: any) => ({ value: { value: e.key === 'arc' ? { shape: 'arc-2', value: [] } : { shape: 'progress-1', value: repo }, version: 1 } }))
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const link = await ui.find({ type: 'Link' })
   expect(link?.props?.href).toBe('https://github.com/o/r/pull/317')

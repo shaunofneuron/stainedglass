@@ -6,7 +6,30 @@ import type { Counts, Finding, Turn } from '../types'
 
 export type { Turn }
 
-export type ToolEvent = { tool: string; input: any; isError?: boolean; tests?: { pass: number; fail: number } | null }
+export type ToolEvent = { tool: string; input: any; output?: string | null; isError?: boolean; tests?: { pass: number; fail: number } | null }
+export type Refs = { prs: number[]; branches: string[] }
+
+const PR_URL = /\/pull\/(\d+)/g
+const PR_HASH = /(?:^|[\s(])#(\d{1,6})\b/g
+const GH_PR = /\bgh\s+pr\s+(?:view|merge|checks|diff|edit|comment|review|close|reopen|ready)\s+(\d+)/g
+const union = <T>(a: T[], b: T[]) => [...a, ...b.filter((x, i) => !a.includes(x) && b.indexOf(x) === i)]
+
+function prsIn(text: string, withHash: boolean): number[] {
+  const found = [...text.matchAll(PR_URL), ...text.matchAll(GH_PR), ...(withHash ? text.matchAll(PR_HASH) : [])].map(m => [m.index!, Number(m[1])] as const)
+  return union([], found.sort((a, b) => a[0] - b[0]).map(([, n]) => n))
+}
+
+function pushedBranches(command: string): string[] {
+  return [...command.matchAll(/\bgit\s+push\b([^\n;&|]*)/g)].flatMap(m => {
+    const [, refspec] = m[1]!.trim().split(/\s+/).filter(t => t && !t.startsWith('-'))
+    const branch = refspec?.includes(':') ? refspec.split(':')[1] : refspec
+    return branch && branch !== 'HEAD' ? [branch.replace(/^refs\/heads\//, '')] : []
+  })
+}
+
+export function sessionRefs(turns: Turn[]): Refs {
+  return turns.reduce<Refs>((r, t) => ({ prs: union(r.prs, t.prs ?? []), branches: union(r.branches, t.branches ?? []) }), { prs: [], branches: [] })
+}
 
 const READ = ['Read', 'Grep', 'Glob', 'LS', 'NotebookRead']
 const EDIT = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
@@ -25,7 +48,7 @@ export function startTurn(turns: Turn[], prompt: string, at: number): Turn[] {
     tag && tag !== 'pasted_content'
       ? `↳ ${tag.replace(/[-_]/g, ' ')}`
       : (prompt.replace(/<\/?pasted_content[^>]*>/g, '').split('\n').find(l => l.trim())?.trim() ?? '')
-  return [...turns, { prompt: first, at, counts: zero(), files: [], agents: [], commits: 0, findings: [] }].slice(-MAX_TURNS)
+  return [...turns, { prompt: first, at, counts: zero(), files: [], agents: [], commits: 0, findings: [], prs: tag && tag !== 'pasted_content' ? [] : prsIn(prompt, true), branches: [] }].slice(-MAX_TURNS)
 }
 
 export function recordTool(turns: Turn[], e: ToolEvent): Turn[] {
@@ -43,6 +66,8 @@ export function recordTool(turns: Turn[], e: ToolEvent): Turn[] {
       agents: AGENT.includes(e.tool) && e.input?.description ? [...t.agents, String(e.input.description)] : t.agents,
       commits: t.commits + (/\bgit\s+commit\b/.test(command) && !e.isError ? 1 : 0),
       tests: e.tests ?? t.tests,
+      prs: union(t.prs ?? [], prsIn(`${command}\n${e.tool === 'Bash' ? (e.output ?? '') : ''}`, false)),
+      branches: union(t.branches ?? [], pushedBranches(command)),
     }
   })
 }
@@ -53,7 +78,7 @@ export function recordReply(turns: Turn[], text: string, at: number): Turn[] {
       .filter(s => s.title && FINDING_TONES.includes(s.tone))
       .map(s => ({ title: s.title!, tone: s.tone }))
     const asked = splitOptions(text)?.question || text.trim().split('\n').reverse().find(l => l.trim().endsWith('?'))?.trim()
-    return { ...t, ms: at - t.at, findings, decision: asked || undefined }
+    return { ...t, ms: at - t.at, findings, decision: asked || undefined, prs: union(t.prs ?? [], prsIn(text, true)) }
   })
 }
 
