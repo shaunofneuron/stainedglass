@@ -1,20 +1,46 @@
 # stainedglass
 
-Coloured panes for Claude Code replies, plus inline tables, gauges and timelines. Right in the terminal.
+Coloured panes for Claude Code replies, inline panels, and a live progress pane. Right in the terminal.
 
-![A reply drawn by stainedglass: a blue root-cause box, a purple diff, a yellow risk box and a magenta decision box](docs/reply.svg)
+![A reply drawn by stainedglass: a blue root-cause box, a purple change box, an orange risk box, a fenced bash block and a magenta decision box](docs/reply.svg)
 
-The frame colour says what a chunk is: **findings** blue, **changes** purple, **risks** yellow, **danger** red, **plans** cyan, **done** green, **questions** magenta. A closing question with options becomes a keyed decision box, with the recommended one in green.
+**Replies.** The frame colour says what a chunk is:
+- findings: blue
+- changes: purple
+- risks: orange
+- danger: red
+- plans: cyan
+- done: green
+- questions: magenta
+- everything else: gold
 
-![An htop-style rollout panel: banner, step strip, pods table with CPU and memory gauges, cluster stats and a latency timeline](docs/show.svg)
+Inline code is blue, file paths are blue, numbers are pink, and bold lead-ins are pink. A list of choices becomes a keyed decision box, with the recommended choice in green. Code sits between markdown fences, so a copy pastes cleanly.
 
-Claude can draw panels like this with the `show` tool: banners, tables with gauge cells, key/value boxes, step strips, option grids and timelines.
+![A show panel: banner, step strip, a regions table with segmented state bars, CPU gauges and a totals row, a timeline with stacked labels, and a still-open list](docs/show.svg)
+
+**Panels.** Claude draws these with the `show` tool. It can use:
+- banners
+- step strips
+- key/value boxes
+- option grids
+- tables with gauge cells, segmented bars and a totals row
+- timelines with numbers or ISO timestamps
+
+A gauge with no target is progress: cyan while it fills, green when complete. A gauge with a target is capacity, and turns red at its max.
+
+![The progress pane: session banner, arc strip, a table of turns with their stage and activity, findings, and the agent that ran](docs/progress.svg)
+
+**`/progress`** docks a pane beside the chat that follows the session turn by turn: Asked → Found → Changed → Verified → Waiting on you. The plugin builds it by itself, so no model turn is spent, and it redraws on every tool call.
+- **Investigations** (reads, commands, agents, web) lead with the arc, and show findings, agents and the open question.
+- **Code work** (edits, commits) leads with the repo: `.planning/` phases and plans, branch state, and open PRs as links. The arc follows in compact form.
+
+It refreshes every 5 minutes, and `r` refreshes it now. If you already have a `/progress` of your own, it registers as `/stainedglass-progress`.
 
 ![An Edit row with green and red diff bands, followed by a boxed reply](docs/edit.svg)
 
-Tool rows collapse to one line, edits show their hunks on diff bands, and code blocks are highlighted between markdown fences, so a copy pastes as markdown.
+**Tool rows** collapse to one line. Edits show their hunks on diff bands. Bash commands are highlighted as shell, and a heredoc body is highlighted in the language that reads it. Test runs get a pass/fail verdict bar.
 
-All colours come from your terminal's own 16-colour theme, so it works in light and dark.
+All colours come from your terminal's theme, so it works in light and dark.
 
 ## Install
 
@@ -22,7 +48,7 @@ All colours come from your terminal's own 16-colour theme, so it works in light 
 claude plugin install stainedglass --marketplace synaesthetik/stainedglass
 ```
 
-Or `/plugin install stainedglass --marketplace synaesthetik/stainedglass` at a Claude Code prompt. It takes effect straight away. Tested on Claude Code 2.1.329.
+Or run `/plugin install stainedglass --marketplace synaesthetik/stainedglass` at a Claude Code prompt. It takes effect straight away. Tested on Claude Code 2.1.337.
 
 ```bash
 claude plugin update stainedglass
@@ -38,7 +64,7 @@ Name the shape you want:
 - "Show the migration as a step strip."
 - "Put each endpoint's p95 on a timeline against the 300ms target."
 
-For a live panel, pair a read-only collect script with `/loop`:
+When a watched task finishes (a rollout, a plan or apply, a CI run), Claude draws one status panel for it, and draws a failure as loudly as a success. For a panel that keeps updating, pair a read-only collect script with `/loop`:
 
 ```text
 /loop 1m Run ./collect.sh, then redraw the rollout panel in the same layout
