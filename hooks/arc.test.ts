@@ -86,3 +86,9 @@ test('the turn table fits a narrow pane by shortening what was asked', () => {
   const lines = block(table, 60)
   expect(Math.max(...lines.map(width))).toBeLessThanOrEqual(60)
 })
+
+test('a turn started by a background agent or task reporting back is labelled as that, not by its raw tag', () => {
+  const [a, b] = startTurn(startTurn([], '<agent-message from="Survey decision-box tests">\nThe tests cover…\n</agent-message>', T0), '<task-notification>\n<task-id>b1</task-id>\n</task-notification>', T0)
+  expect(a!.prompt).toBe('↳ agent message')
+  expect(b!.prompt).toBe('↳ task notification')
+})
