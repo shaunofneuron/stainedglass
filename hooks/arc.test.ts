@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { arcBlocks, lead, recordReply, recordTool, startTurn } from './arc'
+import { arcBlocks, lead, recordReply, recordTool, sessionRefs, startTurn } from './arc'
 import { block, width } from './draw'
 import type { Turn } from './arc'
 
@@ -91,4 +91,21 @@ test('a turn started by a background agent or task reporting back is labelled as
   const [a, b] = startTurn(startTurn([], '<agent-message from="Survey decision-box tests">\nThe tests cover…\n</agent-message>', T0), '<task-notification>\n<task-id>b1</task-id>\n</task-notification>', T0)
   expect(a!.prompt).toBe('↳ agent message')
   expect(b!.prompt).toBe('↳ task notification')
+})
+
+test('a turn records the pull requests and branches it touched', () => {
+  let t = startTurn([], 'can you check #317 and https://github.com/o/r/pull/331 for me', T0)
+  t = recordTool(t, { tool: 'Bash', input: { command: 'gh pr view 340 --json state' } })
+  t = recordTool(t, { tool: 'Bash', input: { command: 'gh pr create --title x' }, output: 'https://github.com/o/r/pull/345\n' })
+  t = recordTool(t, { tool: 'Bash', input: { command: 'git push -u origin fix-gauges' } })
+  t = recordReply(t, 'Merged #350; #12 is not a PR I touched? It is.', T0 + 1000)
+  expect(t[0]!.prs).toEqual([317, 331, 340, 345, 350, 12])
+  expect(t[0]!.branches).toEqual(['fix-gauges'])
+})
+
+test('the session refs gather every turn\'s pull requests and branches once', () => {
+  let t = startTurn([], 'look at #317', T0)
+  t = startTurn(t, 'and #317 again, then #318', T0 + 1)
+  t = recordTool(t, { tool: 'Bash', input: { command: 'git push origin HEAD:feat-a' } })
+  expect(sessionRefs(t)).toEqual({ prs: [317, 318], branches: ['feat-a'] })
 })
