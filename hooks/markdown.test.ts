@@ -57,6 +57,12 @@ test('a markdown table draws as a ruled grid', async () => {
   expect(plainOf(lines)).toEqual(['┌───┬───┐', '│ a │ b │', '├───┼───┤', '│ 1 │ 2 │', '└───┴───┘'])
 })
 
+test('a link in a table cell shows its label, so the row keeps to the width of its text', async () => {
+  const drawn = plainOf(markdown('| Step | PR |\n|---|---|\n| Release | [#2](https://example.com/org/repo/pull/2) merged |', 80))
+  expect(drawn).toContain('│ Release │ #2 merged │')
+  expect(drawn.join('\n')).not.toContain('](')
+})
+
 test('numbers in prose are purple, including units, but not inside code', async () => {
   const line = inline('41 tests in 4m 29s, `v2` and 0.9.0')
   expect(styleOf([line], '41')).toBe('count')

@@ -39,12 +39,14 @@ export function inline(text: string, base?: Style, urlBelow = false): Line {
 
 export const urls = (text: string): string[] => [...new Set(text.match(URL) ?? [])]
 
+// A cell shows a link's label; the URL gets its own link row under the frame, as a sentence's does.
+const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g
 const cells = (row: string) =>
   row
     .trim()
     .replace(/^\||\|$/g, '')
     .split('|')
-    .map(c => c.trim().replace(/[`*]/g, ''))
+    .map(c => c.trim().replace(LINK, '$1').replace(/[`*]/g, ''))
 
 function leadIn(line: Line): Line {
   const end = line.findIndex(s => s.style !== 'strong')

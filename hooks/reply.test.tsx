@@ -481,6 +481,15 @@ test('a markdown link keeps its text in the sentence and its URL gets its own ro
   await ui.unmount()
 })
 
+test('a table cell holding a link draws its label in the table and its URL on a link row under the frame', async ($, on) => {
+  const ui = await mount($, on, 'Merged.\n\n| Step | PR |\n|---|---|\n| Release | [#2](https://example.com/org/repo/pull/2) merged |')
+  const drawn = await texts(ui)
+  expect(drawn).toMatch(/│ Release │ #2 merged │/)
+  expect(drawn).not.toContain('](')
+  expect(drawn).toMatch(/^https:\/\/example\.com\/org\/repo\/pull\/2$/m)
+  await ui.unmount()
+})
+
 test('trailing punctuation is not part of the copied URL, and a repeated URL gets one row', async ($, on) => {
   const ui = await mount($, on, 'See https://a.io/c. Again: https://a.io/c, done.')
   const lines = (await texts(ui)).split('\n')
