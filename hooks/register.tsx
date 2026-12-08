@@ -7,13 +7,14 @@ import type { Block, Line, Seg, StepStatus, Style } from './draw'
 import { splitOptions } from './gates'
 import { changeCounts, counts, diffLines, headLines, langOf, shortPath } from './files'
 import { highlight } from './highlight'
-import { inline, markdown, urls } from './markdown'
+import { inline, markdownPieces, urls } from './markdown'
+import type { Piece } from './markdown'
 import { splitSections } from './sections'
 import { gather } from './progress'
 import { arcBlocks, lead, recordReply, recordTool, startTurn } from './arc'
 import type { Turn } from './arc'
 import type { Io, Snapshot } from './progress'
-import type { Part, Tone } from './sections'
+import type { Tone } from './sections'
 
 const TOOL = 'mcp__stainedglass__show'
 const TASK_TOOLS = ['TodoWrite', 'TaskCreate', 'TaskUpdate']
@@ -25,6 +26,10 @@ const PROGRESS_PANE = 'progress'
 const REFRESH_MS = 5 * 60_000
 const progress = atom({ plugin: 'stainedglass', key: 'progress' } as const, null as Progress | null, { shape: 'progress-1' })
 const arc = atom({ plugin: 'stainedglass', key: 'arc' } as const, [] as Turn[], { shape: 'arc-1' })
+// Whether replies raise the prose component this session. stainedglass writes false at session start; a mod
+// that wraps the units hooks state.set on this key and passes true, which also tells it replies are drawn
+// here. Left false, a reply raises nothing and draws as it always has.
+const raisesProse = atom({ plugin: 'stainedglass', key: 'prose' } as const, false)
 const PROGRESS_NAMES = ['progress', 'stainedglass-progress']
 let progressName: string | undefined
 let refreshTimer: Timer | undefined
@@ -355,11 +360,6 @@ const linkBlocks = (text: string, outer: number, tone: Style = 'border') =>
     code: [rule([{ text: 'link', style: 'comment' }], outer, tone), ...wrap([{ text: url, style: 'link' }], outer), rule([], outer, tone)],
   }))
 
-function partLines(part: Part, inner: number): Line[] {
-  if ('lang' in part) return band(highlight(part.lang, part.code).flatMap(l => wrap(l, inner)), inner)
-  return markdown(part.text, inner)
-}
-
 function glyph(p: any): Seg {
   if (p.isRunning) return { text: '●', style: 'id' }
   if (p.isInterrupted) return { text: '▲', style: 'warn' }
@@ -458,7 +458,7 @@ const isQuestion = (paragraph: string) => {
   return text.endsWith('?') && !text.includes('\n') && text.length <= 200
 }
 
-type Bordered = { body: Line[]; border: Style; title: Line }
+type Bordered = { body: Line[]; border: Style; title: Line; pieces?: Piece[]; content?: unknown }
 
 const bordered = (body: Line[], inner: number, border: Style = 'border', title: Line = []): Bordered => ({
   body: body.flatMap(line => wrap(line, inner)),
@@ -466,11 +466,61 @@ const bordered = (body: Line[], inner: number, border: Style = 'border', title: 
   title,
 })
 
+// A frame of prose keeps its pieces, so placeProse can hand its units to the prose component.
+const prose = (pieces: Piece[], inner: number, border: Style = 'border', title: Line = []): Bordered => ({
+  ...bordered(pieces.flatMap(p => p.lines), inner, border, title),
+  pieces,
+})
+
+const SPACER: Piece = { source: '', lines: [[]], units: [] }
+
+// Units are drawn this many cells narrower than their frame, so a mod wrapping them has room for a mark
+// beside a unit (a count, a gutter) without cutting its text.
+const UNIT_ROOM = 4
+
+// A piece that is one unit: a title, an option's question, a line after the options.
+const whole = (source: string, lines: Line[]): Piece => ({ source, lines, units: [{ source, lines }] })
+
+// An unboxed fenced block keeps its markdown, so it is raised as one unit.
+type Code = { code: Line[]; source?: string; content?: unknown }
+const fenced = (part: { lang: string; code: string }) => '```' + part.lang + '\n' + part.code + '\n```'
+
+// Each frame of a reply, and each fenced block, is raised as stainedglass's `prose` component: the body as
+// drawn here, and the same body as units, each sentence, list item sentence, table row, option and fenced
+// block drawn on lines of its own with an id unique in the reply, so another mod can wrap the units one by
+// one. stainedglass's own hook on it answers with the body as before, so the tree is unchanged; where the
+// raise fails the body is painted as before.
+async function placeProse($: EngineInterface, e: any, blocks: (Bordered | Code)[], inner: number) {
+  const fit = (lines: Line[]) => paint($, e, lines.flatMap(line => wrap(line, inner)))
+  let n = 0
+  for (const b of blocks) {
+    if ('code' in b ? !b.source : !b.pieces) continue
+    const id = String(n++)
+    const props =
+      'code' in b
+        ? { id, source: b.source!, tone: 'code', drawn: paint($, e, b.code), units: [{ id: `${id}.0`, source: b.source!, drawn: paint($, e, b.code) }] }
+        : {
+            id,
+            source: b.pieces!.map(piece => piece.source).join('\n'),
+            tone: b.border,
+            drawn: paint($, e, b.body),
+            units: b.pieces!.flatMap((piece, p) =>
+              piece.source
+                ? piece.units.map((u, k) => ({ id: `${id}.${p}.${k}`, source: u.source, drawn: fit(u.lines) }))
+                : [{ id: `${id}.${p}`, source: '', drawn: fit(piece.lines) }],
+            ),
+          }
+    try {
+      b.content = await $.ui.render({ plugin: 'stainedglass', component: 'prose', props } as never)
+    } catch {}
+  }
+}
+
 function drawBordered($: EngineInterface, e: any, b: Bordered, outer: number, props: Record<string, unknown> = {}) {
   const { Box } = $.ui.resolve(e) as any
   const box = (boxProps: Record<string, unknown>) => (
     <Box {...boxProps} borderStyle="single" borderColor={TEXT_PROPS[b.border].color} width={outer} paddingX={1}>
-      {paint($, e, b.body)}
+      {(b.content as never) ?? paint($, e, b.body)}
     </Box>
   )
   if (!b.title.length) return box(props)
@@ -490,25 +540,28 @@ const drawAssistantMessage = async ($: any, e: any, next: any) => {
   const outer = outerOf(e)
   const inner = outer - 4
   const found = splitOptions(e.props.text)
-  const blocks: (Bordered | { code: Line[] })[] = []
+  // Units are drawn, and frames raised, only while a mod has asked for them.
+  const wantsUnits = (await read($, raisesProse)) === true
+  const unitInner = wantsUnits ? inner - UNIT_ROOM : undefined
+  const blocks: (Bordered | Code)[] = []
   let source: string = found ? found.before : e.props.text
   const paragraphs = source.trimEnd().split(/\n\s*\n/)
   const closing = !found && paragraphs.length > 1 && isQuestion(paragraphs[paragraphs.length - 1]!) ? paragraphs.pop()! : undefined
   if (closing) source = paragraphs.join('\n\n')
   for (const section of splitSections(source)) {
     if (section.title && !section.parts.length) {
-      blocks.push(bordered([inline(section.title)], inner, 'frame'))
+      blocks.push(prose([whole(section.title, [inline(section.title)])], inner, 'frame'))
       continue
     }
     if (section.title) {
       const tone = TONE_STYLE[section.tone]
       const titleStyle: Style = section.tone === 'border' ? 'header' : tone
-      let pending: Line[] = []
+      let pending: Piece[] = []
       let pendingText = ''
       let titled = false
       const flushPending = () => {
         if (!pending.length) return
-        blocks.push(bordered(pending, inner, tone, titled ? [] : titleLabel(inline(section.title!), titleStyle)))
+        blocks.push(prose(pending, inner, tone, titled ? [] : titleLabel(inline(section.title!), titleStyle)))
         blocks.push(...linkBlocks(pendingText, outer, tone))
         titled = true
         pending = []
@@ -519,10 +572,10 @@ const drawAssistantMessage = async ($: any, e: any, next: any) => {
           flushPending()
           const heading = titled ? undefined : inline(section.title!).map(seg => ({ ...seg, style: seg.style ?? titleStyle }))
           titled = true
-          blocks.push({ code: codeLines(part, outer, heading) })
+          blocks.push({ code: codeLines(part, outer, heading), source: fenced(part) })
           continue
         }
-        pending.push(...(pending.length ? [[]] : []), ...partLines(part, inner))
+        pending.push(...(pending.length ? [SPACER] : []), ...markdownPieces(part.text, inner, unitInner))
         pendingText += '\n' + part.text
       }
       flushPending()
@@ -530,24 +583,31 @@ const drawAssistantMessage = async ($: any, e: any, next: any) => {
     }
     for (const part of section.parts) {
       if ('lang' in part) {
-        blocks.push({ code: codeLines(part, outer) })
+        blocks.push({ code: codeLines(part, outer), source: fenced(part) })
         continue
       }
       for (const paragraph of part.text.split(/\n\s*\n/)) {
         if (!paragraph.trim()) continue
         const tone: Style = isQuestion(paragraph) ? 'decision' : 'frame'
-        blocks.push(bordered(markdown(paragraph, inner), inner, tone), ...linkBlocks(paragraph, outer, tone))
+        blocks.push(prose(markdownPieces(paragraph, inner, unitInner), inner, tone), ...linkBlocks(paragraph, outer, tone))
       }
     }
   }
-  if (closing) blocks.push(bordered(markdown(closing.trim(), inner), inner, 'decision'), ...linkBlocks(closing, outer, 'decision'))
+  if (closing) blocks.push(prose(markdownPieces(closing.trim(), inner, unitInner), inner, 'decision'), ...linkBlocks(closing, outer, 'decision'))
   if (found) {
     const fits = [...found.question].length <= outer - 6
     const heading = fits ? [] : [[{ text: found.question, style: 'heading' as Style }]]
-    const choices = [...heading, ...options(found.options, inner)]
-    blocks.push(bordered(choices, inner, 'decision', fits ? titleLabel(found.question) : []))
-    if (found.after.length) blocks.push(bordered(found.after.map(line => inline(line)), inner, 'frame'))
+    // Units draw each option on its own line, in the order options() lists them.
+    const listed = [...found.options.filter(o => o.key !== 'q'), ...found.options.filter(o => o.key === 'q')]
+    const said = (o: (typeof listed)[number]) => `${o.key}. ${o.label}${o.detail ? ` - ${o.detail}` : ''}`
+    const choices: Piece[] = [
+      ...(fits ? [] : [whole(found.question, heading)]),
+      { source: found.options.map(said).join('\n'), lines: options(found.options, inner), units: wantsUnits ? listed.map(o => ({ source: said(o), lines: options([o], inner - UNIT_ROOM) })) : [] },
+    ]
+    blocks.push(prose(choices, inner, 'decision', fits ? titleLabel(found.question) : []))
+    if (found.after.length) blocks.push(prose(found.after.map(line => whole(line, [inline(line)])), inner, 'frame'))
   }
+  if (wantsUnits) await placeProse($, e, blocks, inner)
   return (
     <Box key="reply" flexDirection="row">
       <Box width={2} flexShrink={0}>
@@ -557,7 +617,7 @@ const drawAssistantMessage = async ($: any, e: any, next: any) => {
         {blocks.map((b, i) =>
           'code' in b ? (
             <Box key={`block-${i}`} marginTop={i ? 1 : 0}>
-              {paint($, e, b.code)}
+              {(b.content as never) ?? paint($, e, b.code)}
             </Box>
           ) : (
             drawBordered($, e, b, outer, { key: `block-${i}`, marginTop: i ? 1 : 0 })
@@ -675,6 +735,7 @@ const drawToolResult = async ($: any, e: any, next: any) => {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.tool.register({ name: 'show', description: DESCRIPTION, inputSchema: SCHEMA, isDeferred: false })
+    await update($, raisesProse, () => false)
     for (const name of PROGRESS_NAMES) {
       try {
         await $.command.register({ name, description: "Show this session's progress, and the repo's, in a pane that refreshes itself", immediate: true })
@@ -710,6 +771,15 @@ export const register: Register = on => {
     return { text: `Progress: ${banner.title ?? out.title}` }
   }).catch(($, e, next) => next(e))
 
+  // /clear, /resume and /branch go on under another session id with this session's values gone and no
+  // session.start, so the prose flag is written again there, for a mod that wraps the units to turn on.
+  on('command.run', { command: ['clear', 'resume', 'branch'] }, async ($, e, next) => {
+    const session = await $.session.id()
+    const result = await next(e)
+    if ((await $.session.id()) !== session) await update($, raisesProse, () => false)
+    return result
+  }).catch(($, e, next) => next(e))
+
   on('ui.render', { component: 'Pane', requestId: PROGRESS_PANE }, async ($, e) => drawProgress($, e, await read($, progress), await read($, arc), await $.clock.now()))
 
   on('turn.start', async ($, e, next) => {
@@ -728,6 +798,9 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, drawAbovePrompt)
 
   on('ui.render', { component: 'AssistantMessage' }, drawAssistantMessage)
+
+  // Runs after any other mod's hook on the prose component: draws the frame's body as it always has.
+  on('ui.render', { plugin: 'stainedglass', component: 'prose' }, async ($, e) => e.props.drawn as never)
 
   on('ui.render', { component: 'ToolGroup' }, drawToolGroup)
 

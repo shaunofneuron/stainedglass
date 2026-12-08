@@ -3,7 +3,7 @@ import { wrap } from './draw'
 
 import { TEXT_PROPS } from './draw'
 import type { Line } from './draw'
-import { inline, markdown } from './markdown'
+import { inline, markdown, markdownPieces, sentences } from './markdown'
 
 const ANSI = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
 const plainOf = (lines: Line[]) => lines.map(l => l.map(s => s.text).join(''))
@@ -78,4 +78,41 @@ test('a bold lead-in at the start of a line or list item takes the lead style', 
 test('a wrap never breaks between two styled pieces of one word, so punctuation stays with its number', () => {
   const rows = wrap([{ text: 'restarts after it rotates: 2 files, +41 −' }, { text: '6', style: 'count' }, { text: ', and 38 tests pass.' }], 42)
   expect(rows.map(r => r.map(s => s.text).join(''))).toEqual(['restarts after it rotates: 2 files, +41', '−6, and 38 tests pass.'])
+})
+
+test('prose splits into sentences after a stop, never inside inline code or bold', async () => {
+  expect(sentences('Run it. Then check `a. B` again! Done?')).toEqual(['Run it.', 'Then check `a. B` again!', 'Done?'])
+  expect(sentences('**One. Two** stays whole. Next.')).toEqual(['**One. Two** stays whole.', 'Next.'])
+  expect(sentences('file.ts is fine and 1.5 too.')).toEqual(['file.ts is fine and 1.5 too.'])
+  expect(sentences('Use e.g. `foo` here. Cats vs. dogs differ. Next.')).toEqual(['Use e.g. `foo` here.', 'Cats vs. dogs differ.', 'Next.'])
+  expect(sentences('See [One. Two](https://x.io/a.b) first. Then go.')).toEqual(['See [One. Two](https://x.io/a.b) first.', 'Then go.'])
+})
+
+test('a piece draws as markdown() does, and its units are its sentences, each on lines of its own', async () => {
+  const text = 'First one. Second one.\n\n- **Lead** item. More here.'
+  const pieces = markdownPieces(text, 60, 60)
+  expect(pieces.flatMap(p => p.lines)).toEqual(markdown(text, 60))
+  expect(pieces.map(p => p.source)).toEqual(['First one. Second one.', '', '- **Lead** item. More here.'])
+  expect(pieces[0]!.units.map(u => plainOf(u.lines))).toEqual([['First one.'], ['Second one.']])
+  expect(pieces[2]!.units.map(u => plainOf(u.lines))).toEqual([['• Lead item.'], ['  More here.']])
+  expect(styleOf(pieces[2]!.units[0]!.lines, 'Lead')).toBe('lead')
+})
+
+test('a table piece has a unit per row, with its rules as units of no source', async () => {
+  const text = '| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |'
+  const [piece] = markdownPieces(text, 60, 60)
+  expect(piece!.source).toBe(text)
+  expect(piece!.units.map(u => u.source)).toEqual(['', '| a | b |', '', '| 1 | 2 |', '| 3 | 4 |', ''])
+  expect(piece!.units.flatMap(u => u.lines)).toEqual(piece!.lines)
+})
+
+test('units may wrap narrower than their piece, leaving room beside each', async () => {
+  const text = 'A sentence long enough to wrap at twenty cells. Short one.'
+  const [piece] = markdownPieces(text, 30, 20)
+  expect(piece!.lines).toEqual(markdown(text, 30))
+  expect(piece!.units.flatMap(u => plainOf(u.lines)).every(l => [...l].length <= 20)).toBe(true)
+})
+
+test('without a unit width a piece draws no units', async () => {
+  expect(markdownPieces('One. Two.\n\n| a |\n|---|\n| 1 |', 60).every(p => p.units.length === 0)).toBe(true)
 })

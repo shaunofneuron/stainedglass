@@ -518,3 +518,85 @@ test('a URL inside inline code also gets a link row', async ($, on) => {
   expect(around((await texts(ui)).split('\n'), 'https://x.io/docs').open).toBe('── link ' + '─'.repeat(88))
   await ui.unmount()
 })
+
+// A mod that wraps the units turns stainedglass's flag on; a test reads it as that mod left it.
+const wrapsUnits = (on: any) => on('state.get', { plugin: 'stainedglass', key: 'prose' }, () => ({ value: { value: true, version: 1 } }))
+
+test('a mod hooked on the prose component gets each frame with its sentences and rows drawn apart, and draws them its own way', async ($, on) => {
+  const seen: any[] = []
+  wrapsUnits(on)
+  on('ui.render', { plugin: 'stainedglass', component: 'prose' }, ($: any, e: any) => {
+    seen.push(e.props)
+    const { Box, Text } = $.ui.resolve(e)
+    return (
+      <Box flexDirection="column">
+        {e.props.units.map((u: any) => (
+          <Box key={`u:${u.id}`} flexDirection="row">
+            <Text>{u.source ? '> ' : '  '}</Text>
+            {u.drawn}
+          </Box>
+        ))}
+      </Box>
+    )
+  })
+  const ui = await mount($, on, 'One here. Two here.\n\n| a | b |\n|---|---|\n| 1 | 2 |')
+  const drawn = await texts(ui)
+  expect(drawn).toMatch(/^> \nOne here\.$/m)
+  expect(drawn).toMatch(/^> \nTwo here\.$/m)
+  expect(seen.flatMap(p => p.units.map((u: any) => u.source)).filter(Boolean)).toEqual(['One here.', 'Two here.', '| a | b |', '| 1 | 2 |'])
+  const ids = seen.flatMap(p => p.units.map((u: any) => u.id))
+  expect(new Set(ids).size).toBe(ids.length)
+  await ui.unmount()
+})
+
+test('with no mod asking for units a reply raises nothing and draws as it always has', async ($, on) => {
+  const raised: unknown[] = []
+  on('ui.render', { plugin: 'stainedglass', component: 'prose' }, ($: any, e: any, next: any) => {
+    raised.push(e.props)
+    return next(e)
+  })
+  const ui = await mount($, on, 'One here. Two here.')
+  expect(raised).toEqual([])
+  expect(await texts(ui)).toMatch(/^One here\. Two here\.$/m)
+  await ui.unmount()
+})
+
+test('options, a fenced block and a title-only section are raised as units too: one per option, one per block', async ($, on) => {
+  const seen: any[] = []
+  wrapsUnits(on)
+  on('ui.render', { plugin: 'stainedglass', component: 'prose' }, ($: any, e: any) => {
+    seen.push(e.props)
+    return e.props.drawn
+  })
+  const text = '**Status**\n\n**Next**\nRun this:\n\n```sh\necho hi\n```\n\nWhich one?\n\n1. Ship it - today\n2. Wait'
+  const ui = await mount($, on, text)
+  const units = seen.flatMap(p => p.units.map((u: any) => u.source)).filter(Boolean)
+  expect(units).toContain('Status')
+  expect(units).toContain('```sh\necho hi\n```')
+  expect(units).toContain('1. Ship it - today')
+  expect(units).toContain('2. Wait')
+  expect(seen.find(p => p.tone === 'code')?.units).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('a press on an element another mod draws around a unit reaches that mod', async ($, on) => {
+  const pressed: string[] = []
+  wrapsUnits(on)
+  on('ui.render', { plugin: 'stainedglass', component: 'prose' }, ($: any, e: any) => {
+    const { Box, Button } = $.ui.resolve(e)
+    return (
+      <Box flexDirection="column">
+        {e.props.units.map((u: any) => (
+          <Box key={`u:${u.id}`} flexDirection="row">
+            {u.source ? <Button key={`pick:${u.id}`} plain label="pick" onPress={() => void pressed.push(u.source)} /> : null}
+            {u.drawn}
+          </Box>
+        ))}
+      </Box>
+    )
+  })
+  const ui = await mount($, on, 'One here. Two here.')
+  await $.ui.press({ plugin: 'test', key: 'pick:0.0.1' })
+  expect(pressed).toEqual(['Two here.'])
+  await ui.unmount()
+})

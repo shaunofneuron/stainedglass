@@ -72,6 +72,23 @@ When a watched task finishes (a rollout, a plan or apply, a CI run), Claude draw
 since the last tick in the banner.
 ```
 
+## For other mods
+
+A mod that works on one sentence or table row of a reply at a time, to highlight it or attach a note, can ask stainedglass for the reply's units:
+
+```tsx
+// stainedglass writes its `prose` flag false at session start. Turning that write to true asks for units.
+on('state.set', { plugin: 'stainedglass', key: 'prose' }, ($, e, next) => next({ ...e, value: true }))
+
+// Each frame of a reply is then raised as the `prose` component. Wrap its units, or call next(e) to leave it.
+on('ui.render', { plugin: 'stainedglass', component: 'prose' }, ($, e) => {
+  const { Box } = $.ui.resolve(e)
+  return <Box flexDirection="column">{e.props.units.map(u => <Box key={u.id}>{u.drawn}</Box>)}</Box>
+})
+```
+
+A unit is a sentence, a list item's sentence, a table row, an option or a fenced block, drawn four cells narrower than its frame so a mark fits beside it. Its `source` is the markdown it came from; a table rule or a blank line has none. `Prose` and `ProseUnit` in `types/index.d.ts` describe the props. With no mod asking, a reply draws exactly as before.
+
 ## Development
 
 ```bash

@@ -52,40 +52,103 @@ function leadIn(line: Line): Line {
   return line.map((s, i) => (end === -1 || i < end ? { ...s, style: 'lead' as Style } : s))
 }
 
-export function markdown(text: string, inner: number): Line[] {
-  const out: Line[] = []
+// A piece is one source line, list item or table, drawn as markdown() draws it. Its units are the same
+// piece a sentence or a table row at a time, each drawn on lines of its own, for a mod that lets a
+// reader point at one. A unit with no source is a table's rule: drawn, never pointed at.
+export type Unit = { source: string; lines: Line[] }
+export type Piece = { source: string; lines: Line[]; units: Unit[] }
+
+const SENTENCE_END = /(?<=[.!?])\s+(?=[A-Z0-9`*_"'([])/
+const ABBREVIATION = /\b(?:e\.g|i\.e|vs|etc|cf|approx|incl|esp|Mr|Mrs|Ms|Dr|St|No)\.$/i
+const count = (text: string, mark: string) => text.split(mark).length - 1
+const isOpen = (text: string) => count(text, '`') % 2 === 1 || count(text, '**') % 2 === 1 || count(text, '[') > count(text, ']')
+
+// Splits prose after a sentence's end, never after an abbreviation or inside inline code, bold or a link label.
+export function sentences(text: string): string[] {
+  const out: string[] = []
+  for (const part of text.split(SENTENCE_END)) {
+    const last = out[out.length - 1]
+    if (last !== undefined && (isOpen(last) || ABBREVIATION.test(last))) out[out.length - 1] = `${last} ${part}`
+    else out.push(part)
+  }
+  return out.filter(s => s.trim())
+}
+
+const said = (text: string, isFirst: boolean) => (isFirst ? leadIn(inline(text, undefined, true)) : inline(text, undefined, true))
+
+// Units are drawn only when `unitInner` is given, wrapped at it: a caller may set it narrower than the piece,
+// to leave room beside each unit.
+export function markdownPieces(text: string, inner: number, unitInner?: number): Piece[] {
+  const drawsUnits = unitInner !== undefined
+  const unitWidth = unitInner ?? inner
+  const out: Piece[] = []
   const lines = text.split('\n')
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!
     if (!line.trim()) {
-      if (out.length && out[out.length - 1]!.length) out.push([])
+      const last = out[out.length - 1]?.lines.at(-1)
+      if (last?.length) out.push({ source: '', lines: [[]], units: [] })
       continue
     }
     if (TABLE_ROW.test(line) && TABLE_RULE.test(lines[i + 1] ?? '')) {
+      const start = i
       const header = cells(line)
       const rows: string[][] = []
+      const sources: string[] = []
       i += 2
-      while (i < lines.length && TABLE_ROW.test(lines[i]!)) rows.push(cells(lines[i++]!))
+      while (i < lines.length && TABLE_ROW.test(lines[i]!)) {
+        sources.push(lines[i]!.trim())
+        rows.push(cells(lines[i++]!))
+      }
       i -= 1
-      out.push(...table(header, rows))
+      // table() draws a top rule, the header, a rule, a line per row and a bottom rule.
+      const drawn = table(header, rows)
+      const units: Unit[] = [
+        { source: '', lines: [drawn[0]!] },
+        { source: line.trim(), lines: [drawn[1]!] },
+        { source: '', lines: [drawn[2]!] },
+        ...sources.map((source, r) => ({ source, lines: [drawn[3 + r]!] })),
+        { source: '', lines: [drawn[drawn.length - 1]!] },
+      ]
+      out.push({ source: lines.slice(start, i + 1).join('\n'), lines: drawn, units: drawsUnits ? units : [] })
       continue
     }
     const header = line.match(HEADER)
     if (header) {
-      out.push(...wrap(inline(header[1]!, 'header', true), inner))
+      const drawn = wrap(inline(header[1]!, 'header', true), inner)
+      out.push({ source: line, lines: drawn, units: drawsUnits ? [{ source: line, lines: drawn }] : [] })
       continue
     }
     const bullet = line.match(BULLET)
     if (bullet) {
       const indent = bullet[1]!
       const marker = /^\d/.test(bullet[2]!) ? bullet[2]! : '•'
+      const hang = indent.length + marker.length + 1
       const lead = [{ text: indent }, { text: marker, style: 'bullet' as Style }, { text: ' ' }]
-      out.push(...wrap([...lead, ...leadIn(inline(bullet[3]!, undefined, true))], inner, indent.length + marker.length + 1))
+      const units = !drawsUnits
+        ? []
+        : sentences(bullet[3]!).map((source, k) => ({
+            source,
+            lines: wrap([...(k ? [{ text: ' '.repeat(hang) }] : lead), ...said(source, k === 0)], unitWidth, hang),
+          }))
+      out.push({ source: line, lines: wrap([...lead, ...said(bullet[3]!, true)], inner, hang), units })
       continue
     }
     const indent = line.length - line.trimStart().length
-    out.push(...wrap([{ text: ' '.repeat(indent) }, ...leadIn(inline(line.trim(), undefined, true))], inner, indent))
+    const pad = { text: ' '.repeat(indent) }
+    const units = !drawsUnits ? [] : sentences(line.trim()).map((source, k) => ({ source, lines: wrap([pad, ...said(source, k === 0)], unitWidth, indent) }))
+    out.push({ source: line, lines: wrap([pad, ...said(line.trim(), true)], inner, indent), units })
   }
-  while (out.length && !out[out.length - 1]!.length) out.pop()
-  return out.map(l => l.filter(s => s.text))
+  while (out.length) {
+    const last = out[out.length - 1]!
+    while (last.lines.length && !last.lines[last.lines.length - 1]!.length) last.lines.pop()
+    if (last.lines.length) break
+    out.pop()
+  }
+  const clean = (drawn: Line[]) => drawn.map(l => l.filter(s => s.text))
+  return out.map(p => ({ ...p, lines: clean(p.lines), units: p.units.map(u => ({ ...u, lines: clean(u.lines) })) }))
+}
+
+export function markdown(text: string, inner: number): Line[] {
+  return markdownPieces(text, inner).flatMap(p => p.lines)
 }
