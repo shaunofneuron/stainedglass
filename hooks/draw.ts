@@ -360,7 +360,8 @@ export function block(b: Block, outer: number): Line[] {
     case 'kv': {
       const keys = (b.rows ?? []).map(([k]) => parse(k).map(seg => (seg.style ? seg : { ...seg, style: 'info' as Style })))
       const keyWidth = Math.max(0, ...keys.map(width))
-      const rows = (b.rows ?? []).map(([, v], i): Line => [...keys[i]!, { text: ' '.repeat(keyWidth - width(keys[i]!)) + '  ' }, ...parse(v)])
+      const inner = b.title ? Math.max(1, outer - 4) : outer
+      const rows = (b.rows ?? []).flatMap(([, v], i): Line[] => wrap([...keys[i]!, { text: ' '.repeat(keyWidth - width(keys[i]!)) + '  ' }, ...parse(v)], inner, keyWidth + 2))
       return b.title ? frame(b.title, rows, outer) : rows
     }
     case 'table': {

@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
-import { wrap } from './draw'
+import { block, wrap } from './draw'
 
 import { TEXT_PROPS } from './draw'
-import type { Line } from './draw'
+import type { Block, Line } from './draw'
 import { inline, markdown, markdownPieces, sentences } from './markdown'
 
 const ANSI = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
@@ -115,4 +115,11 @@ test('units may wrap narrower than their piece, leaving room beside each', async
 
 test('without a unit width a piece draws no units', async () => {
   expect(markdownPieces('One. Two.\n\n| a |\n|---|\n| 1 |', 60).every(p => p.units.length === 0)).toBe(true)
+})
+
+test('a long kv value wraps under its own column, not back under the keys', () => {
+  const b: Block = { type: 'kv', title: 'Blockers', rows: [['#334', '{bad:blocks plans} · cleanup applied, never merged · plan no-op · needs review from two people before Monday, and the rest waits on it']] }
+  const lines = block(b, 80).map(l => l.map(s => s.text).join(''))
+  expect(lines[1]).toMatch(/^│ #334  blocks plans/)
+  expect(lines[2]).toMatch(/^│       \S/)
 })

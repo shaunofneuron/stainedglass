@@ -14,6 +14,8 @@ export type Turn = {
   tests?: { pass: number; fail: number }
   findings: Finding[]
   decision?: string
+  prs: number[]
+  branches: string[]
 }
 export type Choice = { key: string; label: string; detail?: string; recommended?: boolean }
 // One unit of a frame: a sentence, a list item's sentence, a table row, an option or a fenced block, drawn on
