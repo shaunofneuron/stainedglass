@@ -1,10 +1,18 @@
 {
   "name": "stainedglass",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Redraws Claude Code's replies as colour-coded panes: each chunk in its own box, borders coloured by message type (question, plan, warning, danger, done), highlighted code and diffs, and rich tables, gauges and timelines drawn right in the terminal",
   "types": "./types/index.d.ts",
   "license": "MIT",
   "author": {
     "name": "Patrick Lewis"
+  },
+  "userConfig": {
+    "anchors": {
+      "type": "boolean",
+      "title": "Anchors",
+      "description": "Keep a record of this repo's earlier turns (findings, decisions, commits) and give Claude a recall tool to look them up. Reads the repo's transcripts at session start.",
+      "default": false
+    }
   }
 }

@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { addAnchor, anchorFrom, anchorIndex, recall, search, turnsFromTranscript } from './anchors'
+import { addAnchor, anchorFrom, anchorIndex, pin, recall, search, turnsFromTranscript } from './anchors'
 import type { Anchor } from './anchors'
 import { recordReply, recordTool, startTurn } from './arc'
 
@@ -153,4 +153,30 @@ test('an anchor keeps the whole message that asked for it, since the why is ofte
   expect(a.asked).toBe(asked)
   expect(recall([a], { id: 'a1' })).toContain('The turn by turn piece is not really all that useful.')
   expect(search([a], 'turn by turn useful').map(x => x.id)).toEqual(['a1'])
+})
+
+const PINNED = { decision: 'Where should progress draw?', answer: 'inline under the command', why: 'the pane popped up every time and took focus' }
+const pinAt = (n: number) => ({ session: 's1', branch: 'anchors-opt-in', at: T0 + n * 1e6, prompt: 'go with 1, the pane pops up every time', files: [], prs: [] })
+const ASKED = 'Two ways:\n\n1. Inline [recommended]\n2. Pane\n\nWhich one?'
+
+test('a decision Claude keeps is an anchor with the answer and why, found by search, ranked first and shown with its answer', () => {
+  const f = anchorFrom(turnOf('x', FOUND), FOUND, ctx(1))!
+  const { record, id } = pin([f], PINNED, pinAt(1))
+  expect(id).toBe('a2')
+  expect(record.find(r => r.id === 'a2')).toMatchObject({ source: 'claude', decision: 'Where should progress draw?', decided: 'inline under the command', why: 'the pane popped up every time and took focus', branch: 'anchors-opt-in' })
+  expect(recall(record, { id: 'a2' })).toMatch(/answered: inline under the command\nwhy: the pane popped up/)
+  expect(recall(record, { query: 'pane focus' })).toMatch(/^a2 /)
+  expect(anchorIndex(record).split('\n')[1]).toMatch(/^a2 .*Where should progress draw\?.* → "inline under the command"$/)
+  const guessed = { ...anchorFrom(turnOf('progress?', 'The pane popped up.\n\nShould it?'), 'The pane popped up.\n\nShould it?', ctx(9))!, at: T0 + 9e6 }
+  expect(search([...record, guessed], 'pane').map(a => a.id)).toEqual(['a2', 'a9'])
+})
+
+test('a decision Claude keeps for the question it just asked takes that anchor\'s place and id, in that session only', () => {
+  const asked = anchorFrom(turnOf('progress?', ASKED), ASKED, ctx(1))!
+  const { record, id } = pin([asked], PINNED, { ...pinAt(1), asked: asked.at })
+  expect(id).toBe('a1')
+  expect(record).toHaveLength(1)
+  expect(record[0]).toMatchObject({ source: 'claude', decided: 'inline under the command' })
+  expect(record[0]!.text).toContain('Which one?')
+  expect(pin([asked], PINNED, { ...pinAt(1), session: 's2', asked: asked.at }).record).toHaveLength(2)
 })

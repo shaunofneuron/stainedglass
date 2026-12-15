@@ -33,6 +33,10 @@ export type Anchor = {
   files: string[]
   prs: number[]
   todos?: string[]
+  decision?: string
+  decided?: string
+  why?: string
+  source?: 'claude'
   text: string
 }
 export type Choice = { key: string; label: string; detail?: string; recommended?: boolean }

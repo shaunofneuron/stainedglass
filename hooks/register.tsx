@@ -12,7 +12,7 @@ import type { Piece } from './markdown'
 import { splitSections } from './sections'
 import { gather } from './progress'
 import { recordReply, recordTool, sessionRefs, startTurn } from './arc'
-import { addAnchor, anchorFrom, anchorIndex, nextNumber, recall, turnsFromTranscript } from './anchors'
+import { addAnchor, anchorFrom, anchorIndex, nextNumber, pin, recall, turnsFromTranscript } from './anchors'
 import type { Anchor } from './anchors'
 import type { Turn } from './arc'
 import type { Io, Snapshot } from './progress'
@@ -49,6 +49,22 @@ const RECALL_SCHEMA = {
     id: { type: 'string', description: 'An anchor id such as a12' },
     query: { type: 'string', description: 'Words to search the anchors for' },
   },
+} as const
+const ANCHOR = 'mcp__stainedglass__anchor'
+const ANCHOR_DESCRIPTION = `Keep a decision the user settled, so later sessions find what was decided and why through recall.
+
+Call it once, right after the user's reply settles a choice in their own words: they steer, turn something down, add a constraint, or pick something other than what you recommended. Do not call it for a plain go-ahead ("yes", "go", "1") on what you proposed, or for choices you made on your own.
+- decision: the question, in a few words
+- answer: what was decided, in the user's terms
+- why: the reason they gave, or that the conversation makes plain`
+const ANCHOR_SCHEMA = {
+  type: 'object',
+  properties: {
+    decision: { type: 'string', description: 'The question that was settled, in a few words' },
+    answer: { type: 'string', description: 'What was decided' },
+    why: { type: 'string', description: 'Why, if known' },
+  },
+  required: ['decision', 'answer'],
 } as const
 // A record kept under an older shape is dropped and backfilled again under the new one.
 const ANCHOR_SHAPE = 'anchors-7'
@@ -146,6 +162,28 @@ async function startAnchors($: EngineInterface, cwd: string): Promise<string> {
   ownTranscript = (await $.session.info()).transcriptPath
   await ingest($, START_BUDGET_MS)
   return anchorIndex((await readKept($)).anchors)
+}
+
+// Claude keeps a decision with the anchor tool; one kept for the question the turn before asked takes its place.
+async function pinAnchor($: EngineInterface, input: { decision?: string; answer?: string; why?: string }): Promise<string> {
+  if (!anchorKey) return 'Nothing kept: anchors are off in this session.'
+  if (!input.decision?.trim() || !input.answer?.trim()) return 'Nothing kept: give the decision and the answer.'
+  const turns = (await read($, arc)) ?? []
+  const now = turns.at(-1)
+  const before = turns.at(-2)
+  const branch = await gitOut($, ['git', 'rev-parse', '--abbrev-ref', 'HEAD'], await $.session.cwd())
+  const kept = await readKept($)
+  const { record, id } = pin(kept.anchors, { decision: input.decision, answer: input.answer, ...(input.why ? { why: input.why } : {}) }, {
+    session: await $.session.id(),
+    ...(branch ? { branch } : {}),
+    at: await $.clock.now(),
+    prompt: now?.prompt ?? '',
+    ...(before?.decision ? { asked: before.at } : {}),
+    files: now?.files ?? [],
+    prs: now?.prs ?? [],
+  })
+  await $.store.set(anchorKey, { ...kept, anchors: record })
+  return `Kept as ${id}.`
 }
 
 async function keepAnchor($: EngineInterface, answer: string) {
@@ -882,11 +920,14 @@ const drawToolResult = async ($: any, e: any, next: any) => {
   return drawBordered($, e, bordered(lines, outerOf(e) - 4), outerOf(e), { marginLeft: 2 })
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     await $.tool.register({ name: 'show', description: DESCRIPTION, inputSchema: SCHEMA, isDeferred: false })
-    const index = await startAnchors($, e.cwd).catch(() => '')
-    await $.tool.register({ name: 'recall', description: index ? `${RECALL_DESCRIPTION}\n\n${index}` : RECALL_DESCRIPTION, inputSchema: RECALL_SCHEMA, isDeferred: false })
+    if (options.anchors === true) {
+      const index = await startAnchors($, e.cwd).catch(() => '')
+      await $.tool.register({ name: 'recall', description: index ? `${RECALL_DESCRIPTION}\n\n${index}` : RECALL_DESCRIPTION, inputSchema: RECALL_SCHEMA, isDeferred: false })
+      await $.tool.register({ name: 'anchor', description: ANCHOR_DESCRIPTION, inputSchema: ANCHOR_SCHEMA, isDeferred: false })
+    }
     await update($, raisesProse, () => false)
     for (const name of PROGRESS_NAMES) {
       try {
@@ -902,6 +943,7 @@ export const register: Register = on => {
     const input = e as any
     const tool = e.tool as string
     if (tool === TOOL) return { result: 'Displayed to the user inline. Do not repeat its contents verbatim.' } as never
+    if (tool === ANCHOR) return { result: await pinAnchor($, input) } as never
     if (tool === RECALL) {
       await ingest($, RECALL_BUDGET_MS)
       return { result: recall((await readKept($)).anchors, { id: input.id, query: input.query }) } as never

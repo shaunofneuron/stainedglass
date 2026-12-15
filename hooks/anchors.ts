@@ -10,6 +10,7 @@ const INDEXED = 15
 const LISTED = 8
 const GIST = 280
 const TEXT = 4000
+const DECIDED = 200
 const SLUG_WORDS = 4
 const FINDING_TONES: Tone[] = ['find', 'ok', 'warn', 'bad', 'change']
 const STOP = new Set('the a an is are was were be been of to in on at for and or but it its this that with by from as so do did does why how what when which who i you we they there here just then'.split(' '))
@@ -69,6 +70,38 @@ export function anchorFrom(turn: Turn, answer: string, c: AnchorContext): Anchor
   }
 }
 
+// A decision Claude kept with the anchor tool. Kept for the question the turn before asked, it takes that anchor's
+// place and id, so the question's reply stays with the answer.
+export type Pinned = { decision: string; answer: string; why?: string }
+export type PinContext = { session: string; branch?: string; at: number; prompt: string; asked?: number; files: string[]; prs: number[] }
+
+export function pin(record: Anchor[], p: Pinned, c: PinContext): { record: Anchor[]; id: string } {
+  const decision = clip(plain(p.decision), TITLE)
+  const decided = clip(plain(p.answer), DECIDED)
+  const why = p.why?.trim() ? clip(plain(p.why), GIST) : undefined
+  const kept = { slug: slugOf(`${decision} ${decided} ${why ?? ''}`), title: decision, gist: why ?? decided, decision, decided, ...(why ? { why } : {}), source: 'claude' as const }
+  const text = [`Decision: ${decision}`, `Answer: ${decided}`, ...(why ? [`Why: ${why}`] : [])].join('\n')
+  const i = c.asked === undefined ? -1 : record.findIndex(r => r.session === c.session && r.at === c.asked && r.source !== 'claude')
+  if (i >= 0) {
+    const was = record[i]!
+    return { record: record.map((r, j) => (j === i ? { ...was, ...kept, text: `${text}\n\n${was.text}`.slice(0, TEXT) } : r)), id: was.id }
+  }
+  const a: Anchor = {
+    id: `a${nextNumber(record)}`,
+    ...kept,
+    prompt: c.prompt,
+    at: c.at,
+    session: c.session,
+    ...(c.branch ? { branch: c.branch } : {}),
+    files: c.files,
+    prs: c.prs,
+    text,
+  }
+  return { record: [...record, a].slice(-KEPT), id: a.id }
+}
+
+const byClaude = (a: Anchor, b: Anchor) => (b.source === 'claude' ? 1 : 0) - (a.source === 'claude' ? 1 : 0)
+
 export const nextNumber = (record: Anchor[]) => record.reduce((n, a) => Math.max(n, Number(a.id.slice(1)) || 0), 0) + 1
 
 export function addAnchor(record: Anchor[], a: Anchor): Anchor[] {
@@ -76,7 +109,7 @@ export function addAnchor(record: Anchor[], a: Anchor): Anchor[] {
   return [...record, a].slice(-KEPT)
 }
 
-const haystack = (a: Anchor) => [a.id, a.slug, a.title, a.gist, a.asked ?? a.prompt, ...a.files, ...(a.todos ?? []), ...a.prs.map(n => `#${n}`)].join(' ').toLowerCase()
+const haystack = (a: Anchor) => [a.id, a.slug, a.title, a.gist, a.decided ?? '', a.why ?? '', a.asked ?? a.prompt, ...a.files, ...(a.todos ?? []), ...a.prs.map(n => `#${n}`)].join(' ').toLowerCase()
 
 export function search(record: Anchor[], query: string, limit = LISTED): Anchor[] {
   const wanted = words(query)
@@ -87,14 +120,15 @@ export function search(record: Anchor[], query: string, limit = LISTED): Anchor[
       return { a, i, score: wanted.reduce((n, w) => n + (meta.includes(w) ? 2 : text.includes(w) ? 1 : 0), 0) }
     })
     .filter(x => x.score >= Math.min(3, wanted.length + 1))
-    .sort((x, y) => y.score - x.score || y.i - x.i)
+    .sort((x, y) => y.score - x.score || byClaude(x.a, y.a) || y.i - x.i)
     .slice(0, limit)
     .map(x => x.a)
 }
 
 const byTime = (record: Anchor[]) => [...record].sort((a, b) => a.at - b.at)
 const day = (at: number) => new Date(at).toISOString().slice(0, 10)
-const row = (a: Anchor) => `${a.id} ${day(a.at)} ${a.slug} — ${a.title}${a.gist && a.gist !== a.title ? `: ${a.gist}` : ''}`
+const answered = (a: Anchor) => (a.decided ? ` → "${clip(a.decided, 80)}"` : '')
+const row = (a: Anchor) => `${a.id} ${day(a.at)} ${a.slug} — ${a.title}${a.gist && a.gist !== a.title ? `: ${a.gist}` : ''}${answered(a)}`
 
 export type RecallInput = { id?: string; query?: string }
 
@@ -105,6 +139,8 @@ export function recall(record: Anchor[], input: RecallInput): string {
     return [
       `${a.id} · ${new Date(a.at).toISOString().slice(0, 16).replace('T', ' ')}Z${a.branch ? ` · ${a.branch}` : ''} · ${a.title}`,
       `asked: ${a.asked ?? a.prompt}`,
+      ...(a.decided ? [`answered: ${a.decided}`] : []),
+      ...(a.why ? [`why: ${a.why}`] : []),
       ...(a.files.length ? [`files: ${a.files.join(', ')}`] : []),
       ...(a.prs.length ? [`PRs: ${a.prs.map(n => `#${n}`).join(', ')}`] : []),
       '',
@@ -123,7 +159,7 @@ export function anchorIndex(record: Anchor[]): string {
   if (!record.length) return ''
   return [
     'Latest anchors in this repo:',
-    ...byTime(record).slice(-INDEXED).reverse().map(a => `${a.id} ${day(a.at)} ${a.slug} — ${about(a)}`),
+    ...byTime(record).slice(-INDEXED).reverse().map(a => `${a.id} ${day(a.at)} ${a.slug} — ${about(a)}${answered(a)}`),
   ].join('\n')
 }
 
