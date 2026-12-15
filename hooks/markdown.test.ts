@@ -135,6 +135,9 @@ test('==text== is a highlighter mark: the markers drop and the text takes the ma
   expect(line.map(s => s.text).join('')).toBe('The fix is one line in draw.ts.')
   expect(styleOf([line], 'one line')).toBe('mark')
   expect(TEXT_PROPS.mark.backgroundColor).toBeTruthy()
+  const nested = inline('Should I ==check each against `main` and **list** 3== of them?')
+  expect(nested.filter(s => /main|list|3|check/.test(s.text)).map(s => s.style)).toEqual(nested.filter(s => /main|list|3|check/.test(s.text)).map(() => 'mark'))
+  expect(styleOf([nested], 'main')).toBe('mark')
 })
 
 test('the word to reply with to approve is shaded as a reply key, quoted, coded, bolded or a known approval word', async () => {
