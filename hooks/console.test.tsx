@@ -125,3 +125,18 @@ test('a test run prints a verdict and a pass/fail bar above its output', async (
     await ui.unmount()
   }
 })
+
+test("the Output title copies the whole output, not just the tail it shows", async ($, on) => {
+  clock(on)
+  const copied: string[] = []
+  on('ui.copy', (_: any, e: any) => {
+    copied.push(e.text)
+    return { value: { isCopied: true } }
+  })
+  on('ui.toast', () => ({ value: undefined }))
+  const stdout = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join('\n')
+  const ui = await $.ui.mount(row('ToolResult', { tool_use_id: 'b1', tool: 'Bash', output: { stdout, stderr: '', interrupted: false }, isErrored: false }) as never)
+  await $.ui.press({ plugin: 'stainedglass', key: 'copy:box' })
+  expect(copied).toEqual([stdout])
+  await ui.unmount()
+})

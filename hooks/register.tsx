@@ -469,20 +469,23 @@ function merged(line: Line): Seg[] {
   return out
 }
 
+function lineText($: EngineInterface, e: any, line: Line, plainProps: Record<string, unknown> = {}) {
+  const { Text } = $.ui.resolve(e) as any
+  const segs = merged(line)
+  if (segs.length <= 1)
+    return (
+      <Text wrap="truncate-end" {...(segs[0]?.style ? TEXT_PROPS[segs[0].style] : plainProps)}>
+        {segs[0]?.text || ' '}
+      </Text>
+    )
+  return <Text wrap="truncate-end" {...plainProps}>{segs.map(seg => (seg.style ? <Text {...TEXT_PROPS[seg.style]}>{seg.text}</Text> : seg.text))}</Text>
+}
+
 function paint($: EngineInterface, e: any, lines: Line[], paddingLeft = 0, plainProps: Record<string, unknown> = {}) {
-  const { Box, Text } = $.ui.resolve(e) as any
+  const { Box } = $.ui.resolve(e) as any
   return (
     <Box flexDirection="column" paddingLeft={paddingLeft}>
-      {lines.map(line => {
-        const segs = merged(line)
-        if (segs.length <= 1)
-          return (
-            <Text wrap="truncate-end" {...(segs[0]?.style ? TEXT_PROPS[segs[0].style] : plainProps)}>
-              {segs[0]?.text || ' '}
-            </Text>
-          )
-        return <Text wrap="truncate-end" {...plainProps}>{segs.map(seg => (seg.style ? <Text {...TEXT_PROPS[seg.style]}>{seg.text}</Text> : seg.text))}</Text>
-      })}
+      {lines.map(line => lineText($, e, line, plainProps))}
     </Box>
   )
 }
@@ -615,7 +618,8 @@ const isQuestion = (paragraph: string) => {
   return text.endsWith('?') && !text.includes('\n') && text.length <= 200
 }
 
-type Bordered = { body: Line[]; border: Style; title: Line; pieces?: Piece[]; content?: unknown; shade?: string }
+// `copy` is what a press on the box's title puts on the clipboard, where the body's pieces do not say it.
+type Bordered = { body: Line[]; border: Style; title: Line; pieces?: Piece[]; content?: unknown; shade?: string; copy?: string }
 
 // A callout's tint, dark enough that its text is drawn bright on it in a light theme as in a dark one.
 const SHADE: Partial<Record<Style, string>> = { bad: '#3a1f24', risk: '#3a2e1a' }
@@ -640,6 +644,8 @@ function keyed(line: Line, word: string): Line {
 }
 
 const SPACER: Piece = { source: '', lines: [[]], units: [] }
+
+const sourceOf = (pieces: Piece[]) => pieces.map(piece => piece.source).join('\n')
 
 // Units are drawn this many cells narrower than their frame, so a mod wrapping them has room for a mark
 // beside a unit (a count, a gutter) without cutting its text.
@@ -683,19 +689,41 @@ async function placeProse($: EngineInterface, e: any, blocks: (Bordered | Code)[
   }
 }
 
+// A box of prose copies its markdown as written, unwrapped and without the border; a box that sets `copy`
+// (the markdown its title was cut from, then the body) copies that. A box with neither has nothing to copy.
+const copyText = (b: Bordered) => b.copy ?? (b.pieces && sourceOf(b.pieces))
+
+async function copyBox($: EngineInterface, text: string, surface: any) {
+  const done = await $.ui.copy({ text, surface })
+  const rows = text.split('\n').length
+  $.ui.toast(done.isCopied ? `Copied ${rows} line${rows === 1 ? '' : 's'}` : `Nothing copied (${done.reason})`)
+}
+
+const COPY_LABEL = titleLabel('copy', 'info')
+
+// The title of a box that has something to copy is a button that copies it; an untitled one gets a dim
+// `copy` where its title would be.
 function drawBordered($: EngineInterface, e: any, b: Bordered, outer: number, props: Record<string, unknown> = {}) {
-  const { Box } = $.ui.resolve(e) as any
+  const { Box, Button } = $.ui.resolve(e) as any
   const box = (boxProps: Record<string, unknown>) => (
     <Box {...boxProps} borderStyle="single" borderColor={TEXT_PROPS[b.border].color} width={outer} paddingX={1} {...(b.shade ? { backgroundColor: b.shade } : {})}>
       {(b.content as never) ?? paint($, e, b.body, 0, b.shade ? ON_SHADE : {})}
     </Box>
   )
-  if (!b.title.length) return box(props)
+  const text = copyText(b)
+  const copies = !!text?.trim()
+  if (!b.title.length && !copies) return box(props)
+  const button = (label: Line) => (
+    <Button key={`copy:${String(props.key ?? 'box')}`} plain onPress={(press: any) => copyBox($, text!, press.surface)}>
+      {lineText($, e, label)}
+    </Button>
+  )
+  const title = !copies ? paint($, e, [b.title]) : button(b.title.length ? b.title : COPY_LABEL)
   return (
     <Box {...props} flexDirection="column">
       {box({})}
       <Box position="absolute" top={0} left={1}>
-        {paint($, e, [b.title])}
+        {title}
       </Box>
     </Box>
   )
@@ -729,7 +757,10 @@ const drawAssistantMessage = async ($: any, e: any, next: any) => {
       const flushPending = () => {
         if (!pending.length) return
         const framed = prose(pending, inner, tone, titled ? [] : titleLabel(inline(section.title!), titleStyle))
-        blocks.push(section.isQuote ? { ...framed, shade: SHADE[tone] } : framed)
+        // The first box of a titled section copies the markdown its title was cut from, then its body. A
+        // quote's `Important` is drawn, not written, so a quote has none.
+        const copied = titled || section.head === undefined ? framed : { ...framed, copy: section.head + sourceOf(pending) }
+        blocks.push(section.isQuote ? { ...copied, shade: SHADE[tone] } : copied)
         blocks.push(...linkBlocks(pendingText, outer, tone))
         titled = true
         pending = []
@@ -792,7 +823,7 @@ const drawAssistantMessage = async ($: any, e: any, next: any) => {
       ...(fits ? [] : [whole(found.question, heading)]),
       { source: found.options.map(said).join('\n'), lines: options(found.options, inner), units: wantsUnits ? listed.map(o => ({ source: said(o), lines: options([o], inner - UNIT_ROOM) })) : [] },
     ]
-    blocks.push(prose(choices, inner, 'decision', fits ? titleLabel(found.question) : []))
+    blocks.push({ ...prose(choices, inner, 'decision', fits ? titleLabel(found.question) : []), copy: found.source })
     if (found.after.length) blocks.push(prose(found.after.map(line => whole(line, [inline(line)])), inner, 'frame'))
   }
   if (wantsUnits) await placeProse($, e, blocks, inner)
@@ -902,7 +933,7 @@ const drawToolResult = async ($: any, e: any, next: any) => {
     if (!text) return <Box />
     const counts = testCounts(text)
     const outer = outerOf(e)
-    const box = bordered(outputLines(text), outer - 4, e.props.isErrored ? 'bad' : 'border', titleLabel('Output'))
+    const box = { ...bordered(outputLines(text), outer - 4, e.props.isErrored ? 'bad' : 'border', titleLabel('Output')), copy: text }
     return (
       <Box flexDirection="column" marginLeft={2}>
         {counts ? paint($, e, [verdictLine(counts)]) : null}
@@ -914,7 +945,8 @@ const drawToolResult = async ($: any, e: any, next: any) => {
   if (e.props.isErrored && typeof e.props.output === 'string' && e.props.output.trim()) {
     const message = e.props.output.replace(/<\/?tool_use_error>/g, '').trim()
     const outer = outerOf(e)
-    return drawBordered($, e, bordered(message.split('\n').map((text: string) => [{ text }]), outer - 4, 'bad', titleLabel('Error', 'bad')), outer, { marginLeft: 2 })
+    const box = { ...bordered(message.split('\n').map((text: string) => [{ text }]), outer - 4, 'bad', titleLabel('Error', 'bad')), copy: message }
+    return drawBordered($, e, box, outer, { marginLeft: 2 })
   }
   const lines = fileResult(e.props.tool, e.props.output, outerOf(e) - 4)
   if (!lines) return next(e)

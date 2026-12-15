@@ -220,7 +220,7 @@ test('labelled chunks, headers and quotes draw as boxes titled in their top bord
   expect(await titled(ui, 'Important')).toEqual(expect.objectContaining({ color: 'red' }))
   expect(await titled(ui, 'Cleanup')).toBeTruthy()
   const overlays = (await ui.findAll({ type: 'Box' })).filter((b: any) => b.props.position === 'absolute')
-  expect(overlays.map((b: any) => [b.props.top, b.props.left])).toEqual([[0, 1], [0, 1], [0, 1]])
+  expect(overlays.map((b: any) => [b.props.top, b.props.left])).toEqual([[0, 1], [0, 1], [0, 1], [0, 1]])
   expect(await borders(ui)).toEqual(['#b8a557', '#e5a04b', 'red', '#b8a557'])
   expect(drawn).toMatch(/^The verdict line needs a real test run\.$/m)
   expect(drawn).not.toMatch(/[┌│└]/)
@@ -261,7 +261,7 @@ Start one session with \`CLAUDE_CODE_PLUGIN_DIRS=\` and compare how the same lon
 test('a long styled reply stays a small tree: unstyled text is bare, one-style lines carry the style on the line, every box uses the native border', async ($, on) => {
   const ui = await mount($, on, LONG_REPLY)
   const nodes = (await ui.findAll({ type: 'Text' })).length + (await ui.findAll({ type: 'Box' })).length
-  expect(nodes).toBeLessThan(70)
+  expect(nodes).toBeLessThan(80)
   expect(await texts(ui)).toMatch(/^Each reply is about 323 nodes: paint makes a Text for every piece and a Box for every block\.$/m)
   await ui.unmount()
 })
@@ -640,5 +640,71 @@ test('a draft quoted after a colon draws as a plain text block to copy, with no 
   expect(await borders(ui)).not.toContain('red')
   expect(await texts(ui)).toMatch(/^```text$/m)
   expect(await texts(ui)).toMatch(/Quick update: the cache is up\./)
+  await ui.unmount()
+})
+
+// Stand-ins for the clipboard and the toast a copy shows; `copied` gets each text in order.
+const clipboard = (on: any) => {
+  const seen = { copied: [] as string[], toasts: [] as string[] }
+  on('ui.copy', (_: any, e: any) => {
+    seen.copied.push(e.text)
+    return { value: { isCopied: true } }
+  })
+  on('ui.toast', (_: any, e: any) => {
+    seen.toasts.push(e.text)
+    return { value: undefined }
+  })
+  return seen
+}
+
+test("an untitled box's copy label copies its markdown as written, unwrapped and without the border", async ($, on) => {
+  const seen = clipboard(on)
+  const paragraph = `Run \`git status\` in **the repo**, then read ${'the long tail of this sentence '.repeat(5)}to the end.\n- one [link](https://x.io/a)\n- two`
+  const ui = await mount($, on, paragraph)
+  const button = await ui.find({ type: 'Button' })
+  expect(button).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^ copy $/ })).toBeTruthy()
+  await $.ui.press({ plugin: 'stainedglass', key: 'copy:block-0' })
+  expect(seen.copied).toEqual([paragraph])
+  expect(seen.toasts).toEqual(['Copied 3 lines'])
+  await ui.unmount()
+})
+
+test("a titled box's title is what copies, and it copies the markdown the box came from, heading and all", async ($, on) => {
+  const seen = clipboard(on)
+  const ui = await mount($, on, '## Risk\nThe apply replaces **two** nodes.\n\nPlan it first.')
+  expect(await titled(ui, 'Risk')).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^ copy $/ })).toBeFalsy()
+  await $.ui.press({ plugin: 'stainedglass', key: 'copy:block-0' })
+  expect(seen.copied).toEqual(['## Risk\nThe apply replaces **two** nodes.\n\nPlan it first.'])
+  await ui.unmount()
+})
+
+const TITLE_COPIES: [string, string, string][] = [
+  ['a bold label with text after it copies the whole line as written', '**Why it broke:** the cache was `cold`.\n\nMore here.', '**Why it broke:** the cache was `cold`.\n\nMore here.'],
+  ['a bold-led item copies its whole line', '1. **Lead** the rest of it\n2. **Next** more', '1. **Lead** the rest of it'],
+  ['an intro line copies with its list', 'Next steps:\n1. Ship it\n2. Watch `it`', 'Next steps:\n1. Ship it\n2. Watch `it`'],
+  ['a decision box copies its question and options as written', 'Which **one**?\n\n1. Ship it - today\n2. Wait', 'Which **one**?\n\n1. Ship it - today\n2. Wait'],
+  ['a quote leaves out the Important it is drawn with', '> Careful with **prod**.', 'Careful with **prod**.'],
+]
+for (const [name, text, copied] of TITLE_COPIES)
+  test(name, async ($, on) => {
+    const seen = clipboard(on)
+    const ui = await mount($, on, text)
+    await $.ui.press({ plugin: 'stainedglass', key: 'copy:block-0' })
+    expect(seen.copied).toEqual([copied])
+    await ui.unmount()
+  })
+
+test('a failed copy says why in its toast', async ($, on) => {
+  const seen = { toasts: [] as string[] }
+  on('ui.copy', () => ({ value: { isCopied: false, reason: 'no-clipboard' } }))
+  on('ui.toast', (_: any, e: any) => {
+    seen.toasts.push(e.text)
+    return { value: undefined }
+  })
+  const ui = await mount($, on, 'Copy me.')
+  await $.ui.press({ plugin: 'stainedglass', key: 'copy:block-0' })
+  expect(seen.toasts).toEqual(['Nothing copied (no-clipboard)'])
   await ui.unmount()
 })

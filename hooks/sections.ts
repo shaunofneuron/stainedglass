@@ -2,7 +2,8 @@ const plain = (t: string) => t.replace(/[*`]/g, '').trim()
 
 export type Tone = 'border' | 'ok' | 'warn' | 'bad' | 'ask' | 'plan' | 'find' | 'change'
 export type Part = { text: string } | { lang: string; code: string }
-export type Section = { title?: string; tone: Tone; parts: Part[]; isQuote?: true }
+// `head` is the markdown a title was cut from, up to where the body starts, so a copy can put it back.
+export type Section = { title?: string; tone: Tone; parts: Part[]; isQuote?: true; head?: string }
 
 const LABEL = /^\*\*([^*]{1,60}?)[.:]?\*\*[.:]?(?:\s+(.+))?$/
 const RULE = /^\s*(-{3,}|\*{3,}|_{3,})\s*$/
@@ -27,7 +28,9 @@ export function toneOf(title: string): Tone {
 }
 
 export function splitSections(text: string): Section[] {
-  type Draft = { title?: string; tone: Tone; parts: Part[]; lines: string[]; isQuote?: boolean; isItem?: boolean; isList?: boolean }
+  type Draft = { title?: string; head?: string; tone: Tone; parts: Part[]; lines: string[]; isQuote?: boolean; isItem?: boolean; isList?: boolean }
+  // A title cut from the front of a line leaves the rest of the line as the body; one that is the whole line ends it.
+  const headOf = (line: string, rest: string | undefined) => (rest ? line.slice(0, line.length - rest.length) : `${line}\n`)
   const drafts: Draft[] = [{ tone: 'border', parts: [], lines: [] }]
   const current = () => drafts[drafts.length - 1]!
   const flush = (d: Draft) => {
@@ -104,17 +107,18 @@ export function splitSections(text: string): Section[] {
         const lines = current().lines
         while (lines.length && !lines[lines.length - 1]!.trim()) lines.pop()
         const intro = lines.length ? lines[lines.length - 1]!.match(INTRO) : null
-        if (intro) lines.pop()
+        const introLine = intro ? lines.pop() : undefined
         flush(current())
         const title = intro ? plain(intro[1]!) : undefined
-        drafts.push({ title, tone: title ? toneOf(title) : 'border', parts: [], lines: [line], isList: true })
+        const head = introLine === undefined ? undefined : `${introLine}\n`
+        drafts.push({ title, head, tone: title ? toneOf(title) : 'border', parts: [], lines: [line], isList: true })
         prevBlank = false
         continue
       }
       flush(current())
       const title = lead ? `${item[1]}. ${lead[1]!.trim()}` : item[1]!
       const rest = lead ? lead[2]! : item[2]!
-      drafts.push({ title, tone: lead ? toneOf(lead[1]!) : 'border', parts: [], lines: rest ? [rest] : [], isItem: true })
+      drafts.push({ title, head: headOf(line, rest), tone: lead ? toneOf(lead[1]!) : 'border', parts: [], lines: rest ? [rest] : [], isItem: true })
       prevBlank = false
       continue
     }
@@ -132,14 +136,14 @@ export function splitSections(text: string): Section[] {
     const header = line.match(HEADER)
     if (header) {
       flush(current())
-      drafts.push({ title: plain(header[1]!), tone: toneOf(header[1]!), parts: [], lines: [] })
+      drafts.push({ title: plain(header[1]!), head: headOf(line, undefined), tone: toneOf(header[1]!), parts: [], lines: [] })
       prevBlank = true
       continue
     }
     const label = prevBlank ? line.match(LABEL) : null
     if (label) {
       flush(current())
-      drafts.push({ title: label[1]!.trim(), tone: toneOf(label[1]!), parts: [], lines: label[2] ? [label[2]] : [] })
+      drafts.push({ title: label[1]!.trim(), head: headOf(line, label[2]), tone: toneOf(label[1]!), parts: [], lines: label[2] ? [label[2]] : [] })
       prevBlank = false
       continue
     }
@@ -169,5 +173,5 @@ export function splitSections(text: string): Section[] {
   if (code) closeCode()
   if (quoted) closeQuoted()
   flush(current())
-  return drafts.map(d => ({ title: d.title, tone: d.tone, parts: d.parts, ...(d.isQuote ? { isQuote: true as const } : {}) })).filter(s => s.parts.length || s.title)
+  return drafts.map(d => ({ title: d.title, head: d.head, tone: d.tone, parts: d.parts, ...(d.isQuote ? { isQuote: true as const } : {}) })).filter(s => s.parts.length || s.title)
 }

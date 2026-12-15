@@ -33,7 +33,8 @@ export function goAhead(question: string): string | undefined {
   return GO_AHEAD.find(([re]) => re.test(ask))?.[1]
 }
 
-export type Split = { before: string; question: string; options: Choice[]; after: string[]; approve?: string }
+// `source` is the question and its options as written, for a copy of the decision box.
+export type Split = { before: string; question: string; options: Choice[]; after: string[]; source: string; approve?: string }
 
 export function splitOptions(answer: string): Split | null {
   const lines = answer.split('\n')
@@ -53,6 +54,7 @@ export function splitOptions(answer: string): Split | null {
   while (q >= 0 && !at(q).trim()) q--
   let question = q >= 0 ? plain(at(q)).replace(/:$/, '') : ''
   let trailing = after
+  let askedLine: string | undefined
   let beforeEnd = Math.max(0, q)
   const yesNo = (asked: string) => YES_NO.test(asked) && !/\bor\b|\bwhich\b/i.test(asked)
   const marked = rows.some(raw => RECOMMENDED.test(raw))
@@ -63,6 +65,7 @@ export function splitOptions(answer: string): Split | null {
     const usable = asked >= 0 && !yesNo(plain(after[asked]!)) && !(q >= 0 && SECTION_HEAD.test(at(q)))
     if (usable) {
       question = plain(after[asked]!)
+      askedLine = after[asked]
       trailing = after.filter((_, i) => i !== asked)
       beforeEnd = start
     } else if (!marked || !question) return null
@@ -77,5 +80,6 @@ export function splitOptions(answer: string): Split | null {
     return { key, label, detail, recommended: isRecommended(text, bolded === 1) || key === pointedAt || undefined }
   })
   const approve = goAhead(question)
-  return { before: lines.slice(0, beforeEnd).join('\n').trimEnd(), question, options, after: trailing.map(plain), ...(approve ? { approve } : {}) }
+  const source = [...lines.slice(askedLine === undefined && q >= 0 ? q : start, end + 1), ...(askedLine === undefined ? [] : [askedLine])].join('\n')
+  return { before: lines.slice(0, beforeEnd).join('\n').trimEnd(), question, options, after: trailing.map(plain), source, ...(approve ? { approve } : {}) }
 }
