@@ -920,7 +920,18 @@ const drawToolResult = async ($: any, e: any, next: any) => {
   return drawBordered($, e, bordered(lines, outerOf(e) - 4), outerOf(e), { marginLeft: 2 })
 }
 
+const HIGHLIGHT = {
+  id: 'stainedglass:highlight',
+  scope: 'session' as const,
+  text: `Replies here are drawn by stainedglass, which draws ==text== with a yellow highlighter. When a reply asks the user to approve or do something, put it on that action, a few words such as "Should I ==push it== and open the PR?"; with no ask, on the one fact they must act on, such as ==3 tests fail==. At most once in a reply, never a whole sentence, and not when nothing needs the user's eye.`,
+}
+
 export const register: Register = (on, options) => {
+  on('prompt.compose', async ($, e, next) => {
+    const composed = await next(e)
+    return e.surfaces.includes('terminal') ? { ...composed, sections: [...composed.sections, HIGHLIGHT] } : composed
+  })
+
   on('session.start', async ($, e, next) => {
     await $.tool.register({ name: 'show', description: DESCRIPTION, inputSchema: SCHEMA, isDeferred: false })
     if (options.anchors === true) {

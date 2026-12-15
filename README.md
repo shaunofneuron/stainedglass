@@ -14,7 +14,7 @@ Coloured panes for Claude Code replies, inline panels, and an inline progress ov
 - questions: magenta
 - everything else: gold
 
-Inline code is blue, file paths are blue, numbers are pink, and bold lead-ins are pink. A list of choices becomes a keyed decision box, with the recommended choice in green. A plan put up for a go-ahead ("… Go?") draws as numbered steps, with the word to reply on a cyan chip. `==text==` gets a yellow highlighter, a `>` callout is shaded, and a `show` table cell `{heat, max}` is shaded by its value. Code sits between markdown fences, so a copy pastes cleanly.
+Inline code is blue, file paths are blue, numbers are pink, and bold lead-ins are pink. A list of choices becomes a keyed decision box, with the recommended choice in green. A plan put up for a go-ahead ("… Go?") draws as numbered steps, with the word to reply on a cyan chip. `==text==` gets a yellow highlighter, and Claude is asked to put it on what a reply asks of you ("Should I `==push it==`?"), or else the one fact you must act on, at most once a reply. A `>` callout is shaded, and a `show` table cell `{heat, max}` is shaded by its value. Code sits between markdown fences, so a copy pastes cleanly.
 
 ![A show panel: banner, step strip, a regions table with segmented state bars, CPU gauges and a totals row, a timeline with stacked labels, and a still-open list](docs/show.svg)
 
@@ -36,7 +36,11 @@ A gauge with no target is progress: cyan while it fills, green when complete. A 
 
 Run it again to update; each earlier run keeps what it showed. If you already have a `/progress` of your own, it registers as `/stainedglass-progress`.
 
-**Anchors** (off by default). Every turn in a repo that found something, asked for a decision, left work to do or committed becomes an anchor, `a1`, `a2` and so on. They are kept across sessions, and the first session reads them back from the repo's earlier transcripts. A dim `◆ a12 · slug` under a reply names its anchor, so "go back to a12" means the same turn to you and to Claude. Claude reaches them with the `recall` tool, which lists the latest anchors in its description: `{id}` returns that turn's full reply and the message that asked for it, and `{query}` searches them all. The record is read a little at each session start and finished the first time Claude calls `recall`. When your reply settles a choice in your own words (a steer, a no, a constraint), Claude keeps it with the `anchor` tool, along with why, and `recall` ranks those first. Turn them on in `/config`, or set `pluginConfigs.stainedglass.options.anchors` to `true` in `settings.json`; left off, nothing is read at session start and there is no `recall` or `anchor` tool.
+**Anchors** (off by default). Claude can look up earlier work in a repo, across sessions.
+- **What is kept:** each turn that found something, asked for a decision, left work to do or committed becomes an anchor, `a1`, `a2` and so on. The first session reads them back from the repo's earlier transcripts. A dim `◆ a12 · slug` under a reply names its anchor, so "go back to a12" means the same turn to you and to Claude.
+- **Decisions:** when your reply settles a choice in your own words (a steer, a no, a constraint), Claude keeps it with the `anchor` tool, along with why.
+- **`recall`:** Claude's lookup. Its description lists the latest anchors; `{id}` returns that turn's full reply and the message that asked for it, `{query}` searches them all, and kept decisions rank first.
+- **Turning it on:** in `/config`, by adding `--config anchors=true` to the install command, or by setting `pluginConfigs.stainedglass.options.anchors` to `true` in `settings.json`. Left off, nothing is read at session start and there is no `recall` or `anchor` tool. On, the record is read a little at each session start and finished the first time Claude calls `recall`.
 
 In a test on this repo, four fresh sessions answered questions about earlier work with and without `recall`. With it, they answered the two questions whose reasons live only in the conversation, faster. Without it, they guessed or said they couldn't tell.
 
@@ -52,7 +56,7 @@ Colours come from your terminal's theme. Shading (highlights, reply chips, heat 
 claude plugin install stainedglass --marketplace synaesthetik/stainedglass
 ```
 
-Or run `/plugin install stainedglass --marketplace synaesthetik/stainedglass` at a Claude Code prompt. It takes effect straight away. Tested on Claude Code 2.1.337.
+Or run `/plugin install stainedglass --marketplace synaesthetik/stainedglass` at a Claude Code prompt. It takes effect straight away. Tested on Claude Code 2.1.347.
 
 ```bash
 claude plugin update stainedglass
@@ -99,4 +103,11 @@ A unit is a sentence, a list item's sentence, a table row, an option or a fenced
 git clone https://github.com/synaesthetik/stainedglass ~/code/stainedglass
 claude --plugin-dir ~/code/stainedglass
 claude plugin test ~/code/stainedglass
+```
+
+A plugin loaded from a folder reloads in every running session when its files change, a branch switch included. To keep work in progress out of your other sessions, load a separate worktree on `main` and develop in the clone:
+
+```bash
+git -C ~/code/stainedglass worktree add --detach ~/code/stainedglass-live origin/main
+export CLAUDE_CODE_PLUGIN_DIRS="$HOME/code/stainedglass-live"
 ```
