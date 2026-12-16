@@ -34,7 +34,8 @@ export function inline(text: string, base?: Style, urlBelow = false): Line {
     else if (m[2] !== undefined || m[3] !== undefined) line.push(...inline((m[2] ?? m[3])!, 'strong', urlBelow))
     else if (m[4] !== undefined) line.push({ text: m[4], style: 'link' })
     else if (m[6] !== undefined) line.push(...inline(m[6], 'em', urlBelow))
-    else if (m[8] !== undefined) line.push(...inline(m[8], 'mark', urlBelow))
+    // Code, bold and links inside a mark keep its shading, so the highlight runs unbroken.
+    else if (m[8] !== undefined) line.push(...inline(m[8], 'mark', urlBelow).map(seg => ({ ...seg, style: 'mark' as const })))
     else line.push({ text: urlBelow ? '(link below)' : m[7]!, style: 'link' })
     last = m.index! + m[0].length
   }
