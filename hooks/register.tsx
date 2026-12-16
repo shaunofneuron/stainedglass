@@ -699,10 +699,10 @@ async function copyBox($: EngineInterface, text: string, surface: any) {
   $.ui.toast(done.isCopied ? `Copied ${rows} line${rows === 1 ? '' : 's'}` : `Nothing copied (${done.reason})`)
 }
 
-const COPY_LABEL = titleLabel('copy', 'info')
+const COPY_LABEL = titleLabel('⧉', 'info')
 
 // The title of a box that has something to copy is a button that copies it; an untitled one gets a dim
-// `copy` where its title would be.
+// `⧉` where its title would be.
 function drawBordered($: EngineInterface, e: any, b: Bordered, outer: number, props: Record<string, unknown> = {}) {
   const { Box, Button } = $.ui.resolve(e) as any
   const box = (boxProps: Record<string, unknown>) => (
