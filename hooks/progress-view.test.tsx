@@ -101,7 +101,7 @@ test('when the user already owns /progress, the command registers under its own 
   host(on, seen)
   await $.session.start({ cwd: '/r', surface: 'terminal', isInteractive: true })
   expect(seen.tools).toContain('show')
-  expect(seen.commands).toEqual(['stainedglass-progress'])
+  expect(seen.commands.filter((c: string) => c.endsWith('progress'))).toEqual(['stainedglass-progress'])
   const ran = await run($, 'stainedglass-progress')
   const ui = await $.ui.mount(row(ran.text, 'stainedglass-progress'))
   expect(await drawn(ui)).toContain('Widget · feat')

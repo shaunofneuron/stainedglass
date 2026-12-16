@@ -40,9 +40,23 @@ export function splitSections(text: string): Section[] {
     current().parts.push({ lang: code!.lang, code: code!.lines.join('\n') })
     code = null
   }
+  // A quote a line ending in a colon introduces ("Draft for the team:") is material to copy, not a callout.
+  let quoted: string[] | null = null
+  const closeQuoted = () => {
+    current().parts.push({ lang: 'text', code: quoted!.join('\n') })
+    quoted = null
+  }
+  const introduced = () => /:\s*$/.test(current().lines.filter(l => l.trim()).at(-1) ?? '')
   let prevBlank = true
   for (const line of text.split('\n')) {
     const blank = !line.trim()
+    if (quoted) {
+      if (QUOTE.test(line)) {
+        quoted.push(line.replace(QUOTE, ''))
+        continue
+      }
+      closeQuoted()
+    }
     if (code) {
       if (FENCE_CLOSE.test(line)) {
         closeCode()
@@ -130,6 +144,12 @@ export function splitSections(text: string): Section[] {
       continue
     }
     if (QUOTE.test(line)) {
+      if (!current().isQuote && introduced()) {
+        flush(current())
+        quoted = [line.replace(QUOTE, '')]
+        prevBlank = false
+        continue
+      }
       if (!current().isQuote) {
         flush(current())
         const tone: Tone = /^\s*>\s*\**(warning|caution|careful|heads.?up)\b/i.test(line) ? 'warn' : 'bad'
@@ -147,6 +167,7 @@ export function splitSections(text: string): Section[] {
     prevBlank = blank
   }
   if (code) closeCode()
+  if (quoted) closeQuoted()
   flush(current())
   return drafts.map(d => ({ title: d.title, tone: d.tone, parts: d.parts, ...(d.isQuote ? { isQuote: true as const } : {}) })).filter(s => s.parts.length || s.title)
 }

@@ -633,3 +633,12 @@ test('a quote callout is shaded, not only framed', async ($, on) => {
   expect(shaded.length).toBe(1)
   await ui.unmount()
 })
+
+test('a draft quoted after a colon draws as a plain text block to copy, with no red Important box', async ($, on) => {
+  const ui = await mount($, on, 'Draft for the team:\n\n> Quick update: the cache is up.\n> Expect 5 minutes of downtime.\n\nWant me to send it?')
+  expect(await titled(ui, 'Important')).toBeUndefined()
+  expect(await borders(ui)).not.toContain('red')
+  expect(await texts(ui)).toMatch(/^```text$/m)
+  expect(await texts(ui)).toMatch(/Quick update: the cache is up\./)
+  await ui.unmount()
+})

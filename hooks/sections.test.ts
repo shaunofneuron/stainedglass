@@ -51,3 +51,13 @@ test('a blockquote is a red Important callout', async () => {
   const sections = splitSections('> Running it twice duplicates the records.')
   expect(sections.map(s => [s.title, s.tone])).toEqual([['Important', 'bad']])
 })
+
+test('a quote a line ending in a colon introduces is quoted material: a text block to copy, not a callout', async () => {
+  const sections = splitSections('Draft for the team:\n\n> Quick update: the cache is up.\n> Expect 5 minutes of downtime.\n\nWant me to send it?')
+  expect(sections.flatMap(s => s.parts)).toEqual([
+    { text: 'Draft for the team:' },
+    { lang: 'text', code: 'Quick update: the cache is up.\nExpect 5 minutes of downtime.' },
+    { text: 'Want me to send it?' },
+  ])
+  expect(sections.some(s => s.title === 'Important')).toBe(false)
+})

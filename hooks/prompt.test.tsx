@@ -14,6 +14,15 @@ test('where replies draw in the terminal, the prompt asks for one highlighter ma
   expect(sections[0].id).toBe('intro')
 })
 
+test('where replies draw in the terminal, the prompt asks for text to copy in a text fence, not a quote', async ($, on) => {
+  engine(on)
+  const ours = (await compose($, ['terminal'])).find((s: any) => s.id === 'stainedglass:copy')
+  expect(ours.scope).toBe('session')
+  expect(ours.text).toMatch(/```text/)
+  expect(ours.text).toMatch(/draft/i)
+  expect(ours.text).toMatch(/never .*> quote/i)
+})
+
 test('where nothing draws in the terminal, the prompt is left as it was', async ($, on) => {
   engine(on)
   expect((await compose($, [])).map((s: any) => s.id)).toEqual(['intro'])

@@ -14,7 +14,7 @@ Coloured panes for Claude Code replies, inline panels, and an inline progress ov
 - questions: magenta
 - everything else: gold
 
-Inline code is blue, file paths are blue, numbers are pink, and bold lead-ins are pink. A list of choices becomes a keyed decision box, with the recommended choice in green. A plan put up for a go-ahead ("… Go?") draws as numbered steps, with the word to reply on a cyan chip. `==text==` gets a yellow highlighter, and Claude is asked to put it on what a reply asks of you ("Should I `==push it==`?"), or else the one fact you must act on, at most once a reply. A `>` callout is shaded, and a `show` table cell `{heat, max}` is shaded by its value. Code sits between markdown fences, so a copy pastes cleanly.
+Inline code is blue, file paths are blue, numbers are pink, and bold lead-ins are pink. A list of choices becomes a keyed decision box, with the recommended choice in green. A plan put up for a go-ahead ("… Go?") draws as numbered steps, with the word to reply on a cyan chip. `==text==` gets a yellow highlighter, and Claude is asked to put it on what a reply asks of you ("Should I `==push it==`?"), or else the one fact you must act on, at most once a reply. A `>` callout is shaded, but a quote introduced by a line ending in a colon ("Draft for the team:") is material to copy, so it draws as a plain text block; Claude is asked to put drafts and messages in a ` ```text ` fence to begin with. And a `show` table cell `{heat, max}` is shaded by its value. Code sits between markdown fences, so a copy pastes cleanly.
 
 ![A show panel: banner, step strip, a regions table with segmented state bars, CPU gauges and a totals row, a timeline with stacked labels, and a still-open list](docs/show.svg)
 
@@ -47,6 +47,8 @@ In a test on this repo, four fresh sessions answered questions about earlier wor
 ![An Edit row with green and red diff bands, followed by a boxed reply](docs/edit.svg)
 
 **Tool rows** collapse to one line. Edits show their hunks on diff bands. Bash commands are highlighted as shell, and a heredoc body is highlighted in the language that reads it. Test runs get a pass/fail verdict bar.
+
+**`/stainedglass-configure`** opens a pane for choosing the colours: each frame (findings, changes, risks, danger, plans, done, questions, other), inline code, paths, numbers, lead-ins, links, bullets, the highlighter and the reply chip. Each row shows a sample of its colour. A pick is kept for later sessions at once, and the replies already on screen take it when you close the pane; *Reset colours* puts the defaults back. ↑↓ move between rows, ←→ step the focused row through its colours, and Enter lists them all. The same pane switches anchors on or off, and the highlight guidance Claude is given.
 
 Colours come from your terminal's theme. Shading (highlights, reply chips, heat cells, callouts) sets its own text colour as well, so it reads in light and dark.
 
